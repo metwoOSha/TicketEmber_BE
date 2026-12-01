@@ -3,6 +3,13 @@ generator client {
     output   = "../src/generated/prisma"
 }
 
+// ER diagram as Mermaid in docs/ERD.md, rebuilt on every `prisma generate` (GitHub renders it).
+// Set DISABLE_ERD=true to skip it (e.g. in Docker or CI).
+generator erd {
+    provider = "prisma-erd-generator"
+    output   = "../docs/ERD.md"
+}
+
 datasource db {
     provider = "postgresql"
 }

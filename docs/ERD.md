@@ -1,0 +1,179 @@
+```mermaid
+erDiagram
+
+        hall_type {
+            SMALL SMALL
+STANDARD STANDARD
+THREE_D THREE_D
+        }
+    
+
+
+        seat_type {
+            STANDARD STANDARD
+SOFA SOFA
+        }
+    
+
+
+        order_status {
+            PENDING PENDING
+PAID PAID
+EXPIRED EXPIRED
+FAILED FAILED
+CANCELLED CANCELLED
+        }
+    
+
+
+        payment_status {
+            PENDING PENDING
+SUCCEEDED SUCCEEDED
+FAILED FAILED
+        }
+    
+
+
+        payment_provider {
+            FAKE FAKE
+WAYFORPAY WAYFORPAY
+        }
+    
+
+
+        screening_seat_status {
+            FREE FREE
+HELD HELD
+SOLD SOLD
+        }
+    
+
+
+        role {
+            USER USER
+ADMIN ADMIN
+        }
+    
+  "halls" {
+    Int id "🗝️"
+    String name 
+    HallType type 
+    Int columns 
+    }
+  
+
+  "seats" {
+    Int id "🗝️"
+    Int hall_id 
+    Int row 
+    Int number 
+    SeatType type 
+    }
+  
+
+  "movies" {
+    Int id "🗝️"
+    Int tmdb_id 
+    String title 
+    String overview "❓"
+    Int runtime_minutes 
+    String poster_path "❓"
+    DateTime release_date "❓"
+    String genres 
+    Float rating "❓"
+    DateTime created_at 
+    DateTime updated_at 
+    }
+  
+
+  "order_items" {
+    Int id "🗝️"
+    String order_id 
+    Int screening_seat_id 
+    Int price 
+    }
+  
+
+  "orders" {
+    String id "🗝️"
+    String user_id 
+    Int screening_id 
+    OrderStatus status 
+    Int total_amount 
+    DateTime expires_at 
+    DateTime created_at 
+    DateTime updated_at 
+    }
+  
+
+  "payments" {
+    String id "🗝️"
+    String order_id 
+    PaymentProvider provider 
+    String provider_payment_id 
+    PaymentStatus status 
+    Int amount 
+    DateTime created_at 
+    DateTime updated_at 
+    }
+  
+
+  "screening_seats" {
+    Int id "🗝️"
+    Int screening_id 
+    Int seat_id 
+    ScreeningSeatStatus status 
+    Int price 
+    DateTime held_until "❓"
+    }
+  
+
+  "screenings" {
+    Int id "🗝️"
+    Int movie_id 
+    Int hall_id 
+    DateTime starts_at 
+    DateTime ends_at 
+    Int standard_price 
+    Int sofa_price 
+    }
+  
+
+  "tickets" {
+    String id "🗝️"
+    String order_id 
+    Int screening_seat_id 
+    String code 
+    DateTime issued_at 
+    }
+  
+
+  "users" {
+    String id "🗝️"
+    String email 
+    String password_hash 
+    Role role 
+    DateTime created_at 
+    DateTime updated_at 
+    }
+  
+    "halls" |o--|| "hall_type" : "enum:type"
+    "seats" }o--|| "halls" : "hall"
+    "seats" |o--|| "seat_type" : "enum:type"
+    "order_items" }o--|| "orders" : "order"
+    "order_items" }o--|| "screening_seats" : "screeningSeat"
+    "orders" }o--|| "users" : "user"
+    "orders" }o--|| "screenings" : "screening"
+    "orders" |o--|| "order_status" : "enum:status"
+    "payments" }o--|| "orders" : "order"
+    "payments" |o--|| "payment_provider" : "enum:provider"
+    "payments" |o--|| "payment_status" : "enum:status"
+    "screening_seats" }o--|| "screenings" : "screening"
+    "screening_seats" }o--|| "seats" : "seat"
+    "screening_seats" |o--|| "screening_seat_status" : "enum:status"
+    "screenings" }o--|| "movies" : "movie"
+    "screenings" }o--|| "halls" : "hall"
+    "tickets" }o--|| "orders" : "order"
+    "tickets" |o--|| "screening_seats" : "screeningSeat"
+    "users" |o--|| "role" : "enum:role"
+```
