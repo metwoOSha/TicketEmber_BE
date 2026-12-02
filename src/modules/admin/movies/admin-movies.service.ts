@@ -1,10 +1,12 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { ScreeningSeatStatus, ScreeningStatus } from '../../../generated/prisma/enums.js';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { MovieStatus, ScreeningSeatStatus, ScreeningStatus } from '../../../generated/prisma/enums.js';
 import { cinemaDate, cinemaTime } from '../../../common/utils/cinema-time.js';
+import { tintFor } from '../../../common/utils/tint.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import { MoviesService } from '../../movies/movies.service.js';
 import { TmdbService } from '../../movies/tmdb.service.js';
 import { EMPTY_STATS, toAdminMovie, type MovieStats } from './admin-movies.mapper.js';
+import type { SaveMovieDto } from './dto/save-movie.dto.js';
 
 const WEEK_MS = 7 * 24 * 60 * 60_000;
 
@@ -34,6 +36,54 @@ export class AdminMoviesService {
 
         const stats = await this.stats(id);
         return toAdminMovie(movie, stats.get(id));
+    }
+
+    async create(dto: SaveMovieDto) {
+        const movie = await this.prismaService.movie.create({
+            data: { ...this.toData(dto), tint: tintFor(Date.now()) },
+        });
+
+        return toAdminMovie(movie);
+    }
+
+    async update(id: number, dto: SaveMovieDto) {
+        const movie = await this.findOne(id);
+
+        if (dto.status === 'archived' && movie.status !== 'archived') {
+            this.assertCanArchive(movie);
+        }
+
+        const updated = await this.prismaService.movie.update({ where: { id }, data: this.toData(dto) });
+        return toAdminMovie(updated, { showtimesThisWeek: movie.showtimesThisWeek, soldUpcoming: movie.soldUpcoming });
+    }
+
+    async archive(id: number) {
+        const movie = await this.findOne(id);
+        this.assertCanArchive(movie);
+
+        const updated = await this.prismaService.movie.update({ where: { id }, data: { status: MovieStatus.ARCHIVED } });
+        return toAdminMovie(updated, { showtimesThisWeek: movie.showtimesThisWeek, soldUpcoming: movie.soldUpcoming });
+    }
+
+    private assertCanArchive(stats: MovieStats) {
+        if (stats.soldUpcoming > 0) {
+            throw new ConflictException(`Movie has sold tickets for ${stats.soldUpcoming} upcoming showtime(s). Cancel them first.`);
+        }
+    }
+
+    private toData(dto: SaveMovieDto) {
+        return {
+            title: dto.title,
+            runtimeMinutes: dto.durationMin,
+            releaseDate: dto.year ? new Date(Date.UTC(dto.year, 0, 1)) : null,
+            ageRating: dto.ageRating || null,
+            status: dto.status.toUpperCase() as MovieStatus,
+            opensAt: dto.opensAt ?? null,
+            overview: dto.overview || null,
+            trailerKey: dto.trailerKey || null,
+            originalLanguage: dto.originalLanguage,
+            genres: dto.genres,
+        };
     }
 
     /** Showtimes from today to a week ahead, and upcoming showtimes that already sold tickets, per movie */
