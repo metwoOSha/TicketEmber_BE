@@ -9,6 +9,7 @@ import { UsersModule } from './modules/users/users.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { RedisModule } from './redis/redis.module.js';
 import { OrdersModule } from './modules/orders/orders.module.js';
+import { AdminModule } from './modules/admin/admin.module.js';
 
 @Module({
     imports: [
@@ -25,6 +26,7 @@ import { OrdersModule } from './modules/orders/orders.module.js';
         AuthModule,
         RedisModule,
         OrdersModule,
+        AdminModule,
     ],
 })
 export class AppModule {}
