@@ -1,13 +1,13 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '../../../generated/prisma/client.js';
-import { MovieStatus, OrderStatus, ScreeningSeatStatus, ScreeningStatus } from '../../../generated/prisma/enums.js';
+import { MovieStatus, OrderStatus, ScreeningSeatStatus, ScreeningStatus, SeatType } from '../../../generated/prisma/enums.js';
 import { addDays, cinemaClock, cinemaDate, cinemaDayRange, cinemaTime } from '../../../common/utils/cinema-time.js';
 import { seatId } from '../../../common/utils/hall-layout.js';
 import { formatFromLabel, formatLabel } from '../../../common/utils/screening-format.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import { createScreeningSeats } from '../../screenings/screening-seats.js';
 import { ADMIN_ORDER_INCLUDE, toAdminOrder } from '../orders/admin-orders.mapper.js';
-import type { CreateShowtimeDto } from './dto/showtime.dto.js';
+import type { CreateShowtimeDto, ShowtimePricesDto } from './dto/showtime.dto.js';
 import { CLEANING_MINUTES, filmEndsAt, nextFreeStart, showtimeStatus } from './showtime-rules.js';
 
 const SHOWTIME_INCLUDE = {
@@ -115,6 +115,38 @@ export class AdminShowtimesService {
 
         const [presented] = await this.present([created]);
         return presented;
+    }
+
+    /** New prices for seats still on sale. Held and sold seats keep the price they were booked at. */
+    async updatePrices(id: number, dto: ShowtimePricesDto) {
+        const showtime = await this.getShowtime(id);
+
+        if (showtime.status === ScreeningStatus.CANCELLED || showtime.startsAt <= new Date()) {
+            throw new ConflictException('Prices can change only before the showtime starts');
+        }
+
+        const now = new Date();
+        const onSale: Prisma.ScreeningSeatWhereInput = {
+            screeningId: id,
+            OR: [{ status: ScreeningSeatStatus.FREE }, { status: ScreeningSeatStatus.HELD, heldUntil: { lte: now } }],
+        };
+
+        await this.prismaService.$transaction([
+            this.prismaService.screening.update({
+                where: { id },
+                data: { standardPrice: dto.standardCents, premiumPrice: dto.premiumCents },
+            }),
+            this.prismaService.screeningSeat.updateMany({
+                where: { ...onSale, seat: { type: SeatType.STANDARD } },
+                data: { price: dto.standardCents },
+            }),
+            this.prismaService.screeningSeat.updateMany({
+                where: { ...onSale, seat: { type: { not: SeatType.STANDARD } } },
+                data: { price: dto.premiumCents },
+            }),
+        ]);
+
+        return (await this.findOne(id)).showtime;
     }
 
     private async getShowtime(id: number): Promise<ShowtimeRow> {

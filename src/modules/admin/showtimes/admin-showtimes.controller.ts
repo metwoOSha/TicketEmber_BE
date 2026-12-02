@@ -1,11 +1,11 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseIntPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../../../common/guards/roles.guard.js';
 import { Roles } from '../../../common/decorators/roles.decorator.js';
 import { Role } from '../../../generated/prisma/enums.js';
 import { AdminShowtimesService } from './admin-showtimes.service.js';
-import { CreateShowtimeDto, ShowtimeCountsQueryDto, ShowtimesDayQueryDto } from './dto/showtime.dto.js';
+import { CreateShowtimeDto, ShowtimeCountsQueryDto, ShowtimePricesDto, ShowtimesDayQueryDto } from './dto/showtime.dto.js';
 
 @ApiTags('admin / showtimes')
 @ApiBearerAuth()
@@ -37,5 +37,11 @@ export class AdminShowtimesController {
     @ApiOperation({ summary: 'Create a showtime. 409 with { movieTitle, from, to, nextFree } if the hall is busy' })
     create(@Body() dto: CreateShowtimeDto) {
         return this.adminShowtimesService.create(dto);
+    }
+
+    @Patch(':id/prices')
+    @ApiOperation({ summary: 'Change prices of seats still on sale' })
+    updatePrices(@Param('id', ParseIntPipe) id: number, @Body() dto: ShowtimePricesDto) {
+        return this.adminShowtimesService.updatePrices(id, dto);
     }
 }
