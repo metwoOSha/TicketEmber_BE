@@ -1,8 +1,9 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { ScreeningSeatStatus, SeatType } from '../../generated/prisma/client.js';
+import { ScreeningSeatStatus, ScreeningStatus, SeatType } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { CreateScreeningDto } from './dto/create-screening.dto.js';
 import { FindScreeningsQueryDto } from './dto/find-screenings-query.dto.js';
+import { createScreeningSeats } from './screening-seats.js';
 
 const SCREENING_BUFFER_MINUTES = 20;
 
@@ -30,6 +31,7 @@ export class ScreeningsService {
         const overlapping = await this.prismaService.screening.findFirst({
             where: {
                 hallId: dto.hallId,
+                status: ScreeningStatus.ACTIVE,
                 startsAt: { lt: endsAt },
                 endsAt: { gt: dto.startsAt },
             },
@@ -51,18 +53,7 @@ export class ScreeningsService {
                 },
             });
 
-            const seats = await tx.seat.findMany({
-                where: { hallId: dto.hallId, type: { not: SeatType.BLOCKED } },
-                select: { id: true, type: true },
-            });
-
-            await tx.screeningSeat.createMany({
-                data: seats.map((seat) => ({
-                    screeningId: screening.id,
-                    seatId: seat.id,
-                    price: seat.type === SeatType.STANDARD ? dto.standardPrice : dto.premiumPrice,
-                })),
-            });
+            await createScreeningSeats(tx, screening.id, dto.hallId, dto);
 
             return screening;
         });
@@ -72,6 +63,7 @@ export class ScreeningsService {
         return await this.prismaService.screening.findMany({
             where: {
                 movieId: query.movieId,
+                status: ScreeningStatus.ACTIVE,
                 startsAt: { gte: query.from ?? new Date(), lte: query.to },
             },
             orderBy: { startsAt: 'asc' },

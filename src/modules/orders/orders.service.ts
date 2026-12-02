@@ -32,6 +32,10 @@ export class OrdersService {
                 throw new NotFoundException('The screening not found');
             }
 
+            if (screening.status === 'CANCELLED') {
+                throw new ConflictException('Screening was cancelled');
+            }
+
             if (screening.startsAt <= new Date()) {
                 throw new BadRequestException('Screening already started');
             }
