@@ -1,5 +1,5 @@
 import type { Prisma } from '../../../generated/prisma/client.js';
-import { OrderEventType, PaymentStatus, Role } from '../../../generated/prisma/enums.js';
+import { OrderEventType, OrderStatus, PaymentStatus, Role } from '../../../generated/prisma/enums.js';
 import { seatId } from '../../../common/utils/hall-layout.js';
 
 /** What an order needs to be shown in the back office */
@@ -40,11 +40,17 @@ function paymentText(payment: AdminOrderRow['payments'][number] | undefined): st
     }
 }
 
+/** A pending order whose hold ran out is expired, even before a job marks it so */
+export function orderStatus(order: { status: OrderStatus; expiresAt: Date }, now = new Date()) {
+    if (order.status === OrderStatus.PENDING && order.expiresAt <= now) return 'expired';
+    return order.status.toLowerCase();
+}
+
 export function toAdminOrder(order: AdminOrderRow) {
     return {
         id: order.id,
         code: order.code,
-        status: order.status.toLowerCase(),
+        status: orderStatus(order),
         email: order.user.email,
         showtimeId: order.screening.id,
         movieTitle: order.screening.movie.title,
