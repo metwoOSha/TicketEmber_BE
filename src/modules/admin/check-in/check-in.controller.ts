@@ -24,6 +24,13 @@ export class CheckInController {
         return this.checkInService.check(dto.ticketId, dto.showtimeId, user.id);
     }
 
+    @Post('admit')
+    @HttpCode(HttpStatus.OK)
+    @ApiOperation({ summary: 'Let a valid ticket in. 409 if it is not valid or was just used' })
+    admit(@CurrentUser() user: AuthUser, @Body() dto: CheckTicketDto) {
+        return this.checkInService.admit(dto.ticketId, dto.showtimeId, user.id);
+    }
+
     @Get('scans')
     @ApiQuery({ name: 'showtimeId', required: false })
     @ApiOperation({ summary: 'Last scans at the door' })
