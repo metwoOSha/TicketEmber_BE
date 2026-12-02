@@ -2,6 +2,7 @@ enum PaymentStatus {
     PENDING
     SUCCEEDED
     FAILED
+    REFUNDED
 
     @@map("payment_status")
 }

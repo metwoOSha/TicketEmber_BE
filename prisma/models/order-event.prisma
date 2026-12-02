@@ -1,0 +1,24 @@
+enum OrderEventType {
+    CREATED
+    PAYMENT_FAILED
+    PAID
+    TICKETS_SENT
+    EXPIRED
+    CANCELLED
+    REFUNDED
+
+    @@map("order_event_type")
+}
+
+model OrderEvent {
+    id        Int            @id @default(autoincrement())
+    orderId   String         @map("order_id") @db.Uuid
+    order     Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+    type      OrderEventType
+    actorId   String?        @map("actor_id") @db.Uuid
+    actor     User?          @relation(fields: [actorId], references: [id], onDelete: SetNull)
+    createdAt DateTime       @default(now()) @map("created_at")
+
+    @@index([orderId, createdAt])
+    @@map("order_events")
+}

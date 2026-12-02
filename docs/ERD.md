@@ -16,6 +16,18 @@ SOFA SOFA
     
 
 
+        order_event_type {
+            CREATED CREATED
+PAYMENT_FAILED PAYMENT_FAILED
+PAID PAID
+TICKETS_SENT TICKETS_SENT
+EXPIRED EXPIRED
+CANCELLED CANCELLED
+REFUNDED REFUNDED
+        }
+    
+
+
         order_status {
             PENDING PENDING
 PAID PAID
@@ -30,6 +42,7 @@ CANCELLED CANCELLED
             PENDING PENDING
 SUCCEEDED SUCCEEDED
 FAILED FAILED
+REFUNDED REFUNDED
         }
     
 
@@ -83,6 +96,15 @@ ADMIN ADMIN
     Float rating "❓"
     DateTime created_at 
     DateTime updated_at 
+    }
+  
+
+  "order_events" {
+    Int id "🗝️"
+    String order_id 
+    OrderEventType type 
+    String actor_id "❓"
+    DateTime created_at 
     }
   
 
@@ -146,6 +168,7 @@ ADMIN ADMIN
     Int screening_seat_id 
     String code 
     DateTime issued_at 
+    DateTime used_at "❓"
     }
   
 
@@ -161,6 +184,9 @@ ADMIN ADMIN
     "halls" |o--|| "hall_type" : "enum:type"
     "seats" }o--|| "halls" : "hall"
     "seats" |o--|| "seat_type" : "enum:type"
+    "order_events" }o--|| "orders" : "order"
+    "order_events" |o--|| "order_event_type" : "enum:type"
+    "order_events" }o--|o "users" : "actor"
     "order_items" }o--|| "orders" : "order"
     "order_items" }o--|| "screening_seats" : "screeningSeat"
     "orders" }o--|| "users" : "user"

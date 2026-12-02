@@ -24,6 +24,7 @@ model Order {
     orderItems OrderItem[]
     payments   Payment[]
     tickets    Ticket[]
+    events     OrderEvent[]
 
     @@index([userId, createdAt])
     @@index([status, expiresAt])
