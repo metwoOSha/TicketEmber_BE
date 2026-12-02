@@ -7,7 +7,7 @@ import { CurrentUser } from '../../../common/decorators/current-user.decorator.j
 import { Role } from '../../../generated/prisma/enums.js';
 import type { AuthUser } from '../../auth/auth.types.js';
 import { AdminShowtimesService } from './admin-showtimes.service.js';
-import { CreateShowtimeDto, ShowtimeCountsQueryDto, ShowtimePricesDto, ShowtimesDayQueryDto } from './dto/showtime.dto.js';
+import { CopyDayDto, CreateShowtimeDto, ShowtimeCountsQueryDto, ShowtimePricesDto, ShowtimesDayQueryDto } from './dto/showtime.dto.js';
 
 @ApiTags('admin / showtimes')
 @ApiBearerAuth()
@@ -39,6 +39,12 @@ export class AdminShowtimesController {
     @ApiOperation({ summary: 'Create a showtime. 409 with { movieTitle, from, to, nextFree } if the hall is busy' })
     create(@Body() dto: CreateShowtimeDto) {
         return this.adminShowtimesService.create(dto);
+    }
+
+    @Post('copy')
+    @ApiOperation({ summary: 'Copy all showtimes of one day to another' })
+    copyDay(@Body() dto: CopyDayDto) {
+        return this.adminShowtimesService.copyDay(dto.from, dto.to);
     }
 
     @Patch(':id/prices')

@@ -66,3 +66,13 @@ export class ShowtimeCountsQueryDto {
     @Max(62)
     days: number = 7;
 }
+
+export class CopyDayDto {
+    @ApiProperty({ example: '2026-12-05', description: 'Copy showtimes of this day...' })
+    @Matches(DATE, { message: 'from must be YYYY-MM-DD' })
+    from: string;
+
+    @ApiProperty({ example: '2026-12-06', description: '...to this day, at the same times' })
+    @Matches(DATE, { message: 'to must be YYYY-MM-DD' })
+    to: string;
+}

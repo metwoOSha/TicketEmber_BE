@@ -183,6 +183,50 @@ export class AdminShowtimesService {
         return { ...(await this.findOne(id)), cancelledOrders };
     }
 
+    /** Copy all showtimes of one day to another at the same times. Ones that overlap or can't be created are skipped. */
+    async copyDay(from: string, to: string) {
+        if (from === to) {
+            throw new BadRequestException('Pick two different days');
+        }
+
+        const { from: dayStart, to: dayEnd } = cinemaDayRange(from);
+        const source = await this.prismaService.screening.findMany({
+            where: { status: ScreeningStatus.ACTIVE, startsAt: { gte: dayStart, lt: dayEnd } },
+            include: SHOWTIME_INCLUDE,
+            orderBy: { startsAt: 'asc' },
+        });
+
+        const created: AdminShowtime[] = [];
+        const skipped: { movieTitle: string; hallName: string; time: string; reason: string }[] = [];
+
+        for (const showtime of source) {
+            const time = cinemaClock(showtime.startsAt);
+
+            try {
+                created.push(
+                    await this.create({
+                        movieId: showtime.movieId,
+                        hallId: showtime.hallId,
+                        date: to,
+                        time,
+                        format: formatLabel(showtime.format),
+                        language: showtime.language,
+                        standardCents: showtime.standardPrice,
+                        premiumCents: showtime.premiumPrice,
+                    })
+                );
+            } catch (error) {
+                if (!(error instanceof ConflictException || error instanceof BadRequestException)) throw error;
+
+                const response = error.getResponse();
+                const reason = typeof response === 'object' && 'message' in response ? String(response.message) : error.message;
+                skipped.push({ movieTitle: showtime.movie.title, hallName: showtime.hall.name, time, reason });
+            }
+        }
+
+        return { created, skipped };
+    }
+
     private async getShowtime(id: number): Promise<ShowtimeRow> {
         const showtime = await this.prismaService.screening.findUnique({ where: { id }, include: SHOWTIME_INCLUDE });
 
