@@ -1,17 +1,11 @@
 ```mermaid
 erDiagram
 
-        hall_type {
-            SMALL SMALL
-STANDARD STANDARD
-THREE_D THREE_D
-        }
-    
-
-
         seat_type {
             STANDARD STANDARD
+PREMIUM PREMIUM
 SOFA SOFA
+BLOCKED BLOCKED
         }
     
 
@@ -85,8 +79,13 @@ ADMIN ADMIN
   "halls" {
     Int id "🗝️"
     String name 
-    HallType type 
-    Int columns 
+    Int rows 
+    Int cols 
+    Int aisles 
+    Int premium_rows 
+    Int sofa_count "❓"
+    Int sofa_aisles 
+    ScreeningFormat formats 
     }
   
 
@@ -199,7 +198,7 @@ ADMIN ADMIN
     DateTime updated_at 
     }
   
-    "halls" |o--|| "hall_type" : "enum:type"
+    "halls" |o--}o "screening_format" : "enum:formats"
     "seats" }o--|| "halls" : "hall"
     "seats" |o--|| "seat_type" : "enum:type"
     "order_events" }o--|| "orders" : "order"

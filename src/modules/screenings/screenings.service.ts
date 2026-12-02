@@ -52,7 +52,7 @@ export class ScreeningsService {
             });
 
             const seats = await tx.seat.findMany({
-                where: { hallId: dto.hallId },
+                where: { hallId: dto.hallId, type: { not: SeatType.BLOCKED } },
                 select: { id: true, type: true },
             });
 
@@ -60,7 +60,7 @@ export class ScreeningsService {
                 data: seats.map((seat) => ({
                     screeningId: screening.id,
                     seatId: seat.id,
-                    price: seat.type === SeatType.SOFA ? dto.premiumPrice : dto.standardPrice,
+                    price: seat.type === SeatType.STANDARD ? dto.standardPrice : dto.premiumPrice,
                 })),
             });
 
@@ -77,7 +77,7 @@ export class ScreeningsService {
             orderBy: { startsAt: 'asc' },
             include: {
                 movie: { select: { id: true, title: true, posterPath: true, runtimeMinutes: true } },
-                hall: { select: { id: true, name: true, type: true } },
+                hall: { select: { id: true, name: true } },
             },
         });
     }

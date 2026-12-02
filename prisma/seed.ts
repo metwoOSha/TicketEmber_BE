@@ -1,54 +1,35 @@
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient, HallType, SeatType } from '../src/generated/prisma/client.js';
+import { PrismaClient, ScreeningFormat } from '../src/generated/prisma/client.js';
+import { buildHallSeats } from '../src/common/utils/hall-layout.js';
 
 const adapter = new PrismaPg({ connectionString: process.env['DATABASE_URL'] });
 const prisma = new PrismaClient({ adapter });
 
 const halls = [
-    { name: '3D Hall', type: HallType.THREE_D, columns: 18, standardRows: 11 },
-    { name: 'Large Hall', type: HallType.STANDARD, columns: 15, standardRows: 9 },
-    { name: 'Small Hall', type: HallType.SMALL, columns: 12, standardRows: 5 },
+    { name: '3D Hall', rows: 12, cols: 18, premiumRows: [], sofaCount: 6, formats: [ScreeningFormat.TWO_D, ScreeningFormat.THREE_D] },
+    { name: 'Large Hall', rows: 10, cols: 15, premiumRows: [], sofaCount: 5, formats: [ScreeningFormat.TWO_D] },
+    { name: 'Small Hall', rows: 6, cols: 12, premiumRows: [], sofaCount: 4, formats: [ScreeningFormat.TWO_D] },
 ];
-
-function buildSeats(hall: (typeof halls)[number], hallId: number) {
-    const seats: { hallId: number; row: number; number: number; type: SeatType }[] = [];
-
-    for (let row = 1; row <= hall.standardRows; row++) {
-        for (let number = 1; number <= hall.columns; number++) {
-            seats.push({ hallId, row, number, type: SeatType.STANDARD });
-        }
-    }
-
-    const sofaRow = hall.standardRows + 1;
-    const sofaCount = hall.columns / 3;
-    for (let number = 1; number <= sofaCount; number++) {
-        seats.push({ hallId, row: sofaRow, number, type: SeatType.SOFA });
-    }
-
-    return seats;
-}
 
 async function main() {
     for (const hall of halls) {
-        const { name, type, columns } = hall;
-
         const created = await prisma.hall.upsert({
-            where: { name },
+            where: { name: hall.name },
             update: {},
-            create: { name, type, columns },
+            create: hall,
         });
 
         const existingSeats = await prisma.seat.count({ where: { hallId: created.id } });
         if (existingSeats > 0) {
-            console.log(`${name}: seats already exist (${existingSeats}), skipped`);
+            console.log(`${hall.name}: seats already exist (${existingSeats}), skipped`);
             continue;
         }
 
         const { count } = await prisma.seat.createMany({
-            data: buildSeats(hall, created.id),
+            data: buildHallSeats(hall).map((seat) => ({ ...seat, hallId: created.id })),
         });
-        console.log(`${name}: created ${count} seats`);
+        console.log(`${hall.name}: created ${count} seats`);
     }
 }
 

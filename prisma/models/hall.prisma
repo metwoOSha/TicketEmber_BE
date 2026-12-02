@@ -1,25 +1,27 @@
-enum HallType {
-    SMALL
-    STANDARD
-    THREE_D
-
-    @@map("hall_type")
-}
-
 enum SeatType {
     STANDARD
+    PREMIUM
     SOFA
+    BLOCKED
 
     @@map("seat_type")
 }
 
 model Hall {
-    id         Int         @id @default(autoincrement())
-    name       String      @unique
-    type       HallType
-    columns    Int
-    seats      Seat[]
-    screenings Screening[]
+    id          Int               @id @default(autoincrement())
+    name        String            @unique
+    rows        Int
+    cols        Int
+    /// Seat numbers an aisle comes after, the same for every row
+    aisles      Int[]             @default([])
+    /// Row numbers (1-based) where seats are premium by default
+    premiumRows Int[]             @default([]) @map("premium_rows")
+    /// Sofas in the last row; null means the hall has no sofa row
+    sofaCount   Int?              @map("sofa_count")
+    sofaAisles  Int[]             @default([]) @map("sofa_aisles")
+    formats     ScreeningFormat[] @default([TWO_D])
+    seats       Seat[]
+    screenings  Screening[]
 
     @@map("halls")
 }
