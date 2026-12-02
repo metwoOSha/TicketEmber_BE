@@ -7,6 +7,7 @@ import { cancelOrders } from './cancel-orders.js';
 import { ORDER_FILTERS, type FindOrdersQueryDto, type OrderFilterStatus } from './dto/find-orders-query.dto.js';
 
 const PAGE_SIZE = 20;
+const EXPORT_LIMIT = 10_000;
 
 @Injectable()
 export class AdminOrdersService {
@@ -68,6 +69,33 @@ export class AdminOrdersService {
         return await this.findOne(id);
     }
 
+    async exportCsv(query: FindOrdersQueryDto): Promise<string> {
+        const orders = await this.prismaService.order.findMany({
+            where: { AND: [this.searchWhere(query.q), this.statusWhere(query.status)] },
+            include: ADMIN_ORDER_INCLUDE,
+            orderBy: this.orderBy(query.sort),
+            take: EXPORT_LIMIT,
+        });
+
+        const header = ['Code', 'Status', 'Email', 'Movie', 'Starts at', 'Hall', 'Seats', 'Total, UAH', 'Payment', 'Created at'];
+        const rows = orders
+            .map(toAdminOrder)
+            .map((order) => [
+                order.code,
+                order.status,
+                order.email,
+                order.movieTitle,
+                order.startsAt,
+                order.hallName,
+                order.seats.join(' '),
+                (order.totalCents / 100).toFixed(2),
+                order.payment,
+                order.createdAt,
+            ]);
+
+        return [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
+    }
+
     private searchWhere(q: string | undefined): Prisma.OrderWhereInput {
         const text = q?.trim();
         if (!text) return {};
@@ -107,4 +135,10 @@ export class AdminOrdersService {
 
         return Object.fromEntries(ORDER_FILTERS.map((status, index) => [status, counts[index]])) as Record<OrderFilterStatus, number>;
     }
+}
+
+/** Quote a CSV cell when needed; a leading =, +, - or @ is escaped so spreadsheets don't run it as a formula */
+function csvCell(value: string): string {
+    const safe = /^[=+\-@]/.test(value) ? `'${value}` : value;
+    return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 }

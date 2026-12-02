@@ -1,5 +1,5 @@
-import { Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Controller, Get, Header, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiProduces, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../../../common/guards/roles.guard.js';
 import { Roles } from '../../../common/decorators/roles.decorator.js';
@@ -21,6 +21,15 @@ export class AdminOrdersController {
     @ApiOperation({ summary: 'Orders page with filter, search, sort and counts per status' })
     findPage(@Query() query: FindOrdersQueryDto) {
         return this.adminOrdersService.findPage(query);
+    }
+
+    @Get('export.csv')
+    @Header('Content-Type', 'text/csv; charset=utf-8')
+    @Header('Content-Disposition', 'attachment; filename="orders.csv"')
+    @ApiProduces('text/csv')
+    @ApiOperation({ summary: 'Orders matching the filter as a CSV file' })
+    exportCsv(@Query() query: FindOrdersQueryDto) {
+        return this.adminOrdersService.exportCsv(query);
     }
 
     @Get(':id')
