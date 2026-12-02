@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, cinemaDate, cinemaDayRange, cinemaTime } from './cinema-time.js';
+import { addDays, cinemaClock, cinemaDate, cinemaDayRange, cinemaTime } from './cinema-time.js';
 
 describe('cinema time', () => {
     it('converts Kyiv time to UTC in winter and summer', () => {
@@ -10,6 +10,7 @@ describe('cinema time', () => {
     it('gives the cinema day of a moment', () => {
         expect(cinemaDate(new Date('2026-12-03T22:30:00.000Z'))).toBe('2026-12-04');
         expect(cinemaDate(new Date('2026-12-03T21:59:00.000Z'))).toBe('2026-12-03');
+        expect(cinemaClock(new Date('2026-12-03T22:05:00.000Z'))).toBe('00:05');
     });
 
     it('builds a day range and adds days across months', () => {

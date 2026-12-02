@@ -1,11 +1,11 @@
-import { Controller, Get, Param, ParseIntPipe, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseIntPipe, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../../../common/guards/roles.guard.js';
 import { Roles } from '../../../common/decorators/roles.decorator.js';
 import { Role } from '../../../generated/prisma/enums.js';
 import { AdminShowtimesService } from './admin-showtimes.service.js';
-import { ShowtimeCountsQueryDto, ShowtimesDayQueryDto } from './dto/showtime.dto.js';
+import { CreateShowtimeDto, ShowtimeCountsQueryDto, ShowtimesDayQueryDto } from './dto/showtime.dto.js';
 
 @ApiTags('admin / showtimes')
 @ApiBearerAuth()
@@ -31,5 +31,11 @@ export class AdminShowtimesController {
     @ApiOperation({ summary: 'A showtime with its orders' })
     findOne(@Param('id', ParseIntPipe) id: number) {
         return this.adminShowtimesService.findOne(id);
+    }
+
+    @Post()
+    @ApiOperation({ summary: 'Create a showtime. 409 with { movieTitle, from, to, nextFree } if the hall is busy' })
+    create(@Body() dto: CreateShowtimeDto) {
+        return this.adminShowtimesService.create(dto);
     }
 }

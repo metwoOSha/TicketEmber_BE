@@ -1,12 +1,14 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '../../../generated/prisma/client.js';
-import { OrderStatus, ScreeningSeatStatus, ScreeningStatus } from '../../../generated/prisma/enums.js';
-import { addDays, cinemaDate, cinemaDayRange, cinemaTime } from '../../../common/utils/cinema-time.js';
+import { MovieStatus, OrderStatus, ScreeningSeatStatus, ScreeningStatus } from '../../../generated/prisma/enums.js';
+import { addDays, cinemaClock, cinemaDate, cinemaDayRange, cinemaTime } from '../../../common/utils/cinema-time.js';
 import { seatId } from '../../../common/utils/hall-layout.js';
-import { formatLabel } from '../../../common/utils/screening-format.js';
+import { formatFromLabel, formatLabel } from '../../../common/utils/screening-format.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
+import { createScreeningSeats } from '../../screenings/screening-seats.js';
 import { ADMIN_ORDER_INCLUDE, toAdminOrder } from '../orders/admin-orders.mapper.js';
-import { filmEndsAt, showtimeStatus } from './showtime-rules.js';
+import type { CreateShowtimeDto } from './dto/showtime.dto.js';
+import { CLEANING_MINUTES, filmEndsAt, nextFreeStart, showtimeStatus } from './showtime-rules.js';
 
 const SHOWTIME_INCLUDE = {
     movie: { select: { title: true, tint: true } },
@@ -56,6 +58,63 @@ export class AdminShowtimesService {
 
         const [presented] = await this.present([showtime]);
         return { showtime: presented, orders: orders.map(toAdminOrder) };
+    }
+
+    async create(dto: CreateShowtimeDto) {
+        const [movie, hall] = await Promise.all([
+            this.prismaService.movie.findUnique({ where: { id: dto.movieId } }),
+            this.prismaService.hall.findUnique({ where: { id: dto.hallId } }),
+        ]);
+
+        if (!movie) throw new NotFoundException(`Movie ${dto.movieId} not found`);
+        if (!hall) throw new NotFoundException(`Hall ${dto.hallId} not found`);
+
+        if (movie.status === MovieStatus.ARCHIVED) {
+            throw new BadRequestException(`${movie.title} is archived`);
+        }
+
+        const format = formatFromLabel(dto.format);
+        if (!hall.formats.includes(format)) {
+            throw new BadRequestException(`${hall.name} can not show ${dto.format}`);
+        }
+
+        const startsAt = cinemaTime(dto.date, dto.time);
+        if (startsAt <= new Date()) {
+            throw new BadRequestException('Showtime must start in the future');
+        }
+
+        const endsAt = new Date(startsAt.getTime() + (movie.runtimeMinutes + CLEANING_MINUTES) * 60_000);
+
+        const clash = await this.prismaService.screening.findFirst({
+            where: { hallId: hall.id, status: ScreeningStatus.ACTIVE, startsAt: { lt: endsAt }, endsAt: { gt: startsAt } },
+            include: { movie: { select: { title: true } } },
+            orderBy: { endsAt: 'desc' },
+        });
+
+        if (clash) {
+            // The body tells the form what is in the way and when the hall is free again
+            throw new ConflictException({
+                message: `Overlaps ${clash.movie.title} in ${hall.name}`,
+                movieTitle: clash.movie.title,
+                from: cinemaClock(clash.startsAt),
+                to: cinemaClock(clash.endsAt),
+                nextFree: cinemaClock(nextFreeStart(clash.endsAt)),
+            });
+        }
+
+        const prices = { standardPrice: dto.standardCents, premiumPrice: dto.premiumCents };
+
+        const created = await this.prismaService.$transaction(async (tx) => {
+            const screening = await tx.screening.create({
+                data: { movieId: movie.id, hallId: hall.id, startsAt, endsAt, format, language: dto.language, ...prices },
+                include: SHOWTIME_INCLUDE,
+            });
+            await createScreeningSeats(tx, screening.id, hall.id, prices);
+            return screening;
+        });
+
+        const [presented] = await this.present([created]);
+        return presented;
     }
 
     private async getShowtime(id: number): Promise<ShowtimeRow> {
