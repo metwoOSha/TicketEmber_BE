@@ -47,7 +47,7 @@ export class ScreeningsService {
                     startsAt: dto.startsAt,
                     endsAt,
                     standardPrice: dto.standardPrice,
-                    sofaPrice: dto.sofaPrice,
+                    premiumPrice: dto.premiumPrice,
                 },
             });
 
@@ -60,7 +60,7 @@ export class ScreeningsService {
                 data: seats.map((seat) => ({
                     screeningId: screening.id,
                     seatId: seat.id,
-                    price: seat.type === SeatType.SOFA ? dto.sofaPrice : dto.standardPrice,
+                    price: seat.type === SeatType.SOFA ? dto.premiumPrice : dto.standardPrice,
                 })),
             });
 

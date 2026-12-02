@@ -1,13 +1,31 @@
+enum ScreeningFormat {
+    TWO_D
+    THREE_D
+    IMAX
+
+    @@map("screening_format")
+}
+
+enum ScreeningStatus {
+    ACTIVE
+    CANCELLED
+
+    @@map("screening_status")
+}
+
 model Screening {
-    id            Int      @id @default(autoincrement())
-    movieId       Int      @map("movie_id")
-    movie         Movie    @relation(fields: [movieId], references: [id])
-    hallId        Int      @map("hall_id")
-    hall          Hall     @relation(fields: [hallId], references: [id], onDelete: Restrict)
-    startsAt      DateTime @map("starts_at")
-    endsAt        DateTime @map("ends_at")
-    standardPrice Int      @map("standard_price")
-    sofaPrice     Int      @map("sofa_price")
+    id            Int             @id @default(autoincrement())
+    movieId       Int             @map("movie_id")
+    movie         Movie           @relation(fields: [movieId], references: [id])
+    hallId        Int             @map("hall_id")
+    hall          Hall            @relation(fields: [hallId], references: [id], onDelete: Restrict)
+    startsAt      DateTime        @map("starts_at")
+    endsAt        DateTime        @map("ends_at")
+    format        ScreeningFormat @default(TWO_D)
+    language      String          @default("Original")
+    status        ScreeningStatus @default(ACTIVE)
+    standardPrice Int             @map("standard_price")
+    premiumPrice  Int             @map("premium_price")
 
     seats ScreeningSeat[]
     order Order[]

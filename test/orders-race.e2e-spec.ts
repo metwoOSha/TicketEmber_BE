@@ -55,7 +55,7 @@ describe('Orders race condition', () => {
             hallId: hall.id,
             startsAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
             standardPrice: 15000,
-            sofaPrice: 25000,
+            premiumPrice: 25000,
         });
         screeningId = screening.id;
 

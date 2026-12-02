@@ -23,8 +23,8 @@ export class CreateScreeningDto {
     @Min(1)
     standardPrice: number;
 
-    @ApiProperty({ example: 40000, description: 'Price of a sofa, in kopecks' })
+    @ApiProperty({ example: 40000, description: 'Price of a premium seat or a sofa, in kopecks' })
     @IsInt()
     @Min(1)
-    sofaPrice: number;
+    premiumPrice: number;
 }

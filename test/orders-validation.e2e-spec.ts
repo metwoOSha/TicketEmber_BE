@@ -58,7 +58,7 @@ describe('OrdersService.create validation', () => {
                 startsAt,
                 endsAt,
                 standardPrice: 15000,
-                sofaPrice: 25000,
+                premiumPrice: 25000,
             },
         });
         pastScreeningId = screening.id;

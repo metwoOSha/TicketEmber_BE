@@ -62,6 +62,21 @@ SOLD SOLD
     
 
 
+        screening_format {
+            TWO_D TWO_D
+THREE_D THREE_D
+IMAX IMAX
+        }
+    
+
+
+        screening_status {
+            ACTIVE ACTIVE
+CANCELLED CANCELLED
+        }
+    
+
+
         role {
             USER USER
 ADMIN ADMIN
@@ -157,8 +172,11 @@ ADMIN ADMIN
     Int hall_id 
     DateTime starts_at 
     DateTime ends_at 
+    ScreeningFormat format 
+    String language 
+    ScreeningStatus status 
     Int standard_price 
-    Int sofa_price 
+    Int premium_price 
     }
   
 
@@ -200,6 +218,8 @@ ADMIN ADMIN
     "screening_seats" |o--|| "screening_seat_status" : "enum:status"
     "screenings" }o--|| "movies" : "movie"
     "screenings" }o--|| "halls" : "hall"
+    "screenings" |o--|| "screening_format" : "enum:format"
+    "screenings" |o--|| "screening_status" : "enum:status"
     "tickets" }o--|| "orders" : "order"
     "tickets" |o--|| "screening_seats" : "screeningSeat"
     "users" |o--|| "role" : "enum:role"
