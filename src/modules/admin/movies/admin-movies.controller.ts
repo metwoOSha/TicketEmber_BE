@@ -1,11 +1,13 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseIntPipe, Post, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseIntPipe, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../../../common/guards/roles.guard.js';
 import { Roles } from '../../../common/decorators/roles.decorator.js';
 import { Role } from '../../../generated/prisma/enums.js';
+import { ImportMovieDto } from '../../movies/dto/import-movie.dto.js';
 import { AdminMoviesService } from './admin-movies.service.js';
 import { SaveMovieDto } from './dto/save-movie.dto.js';
+import { TmdbSearchQueryDto } from './dto/tmdb-search-query.dto.js';
 
 @ApiTags('admin / movies')
 @ApiBearerAuth()
@@ -44,5 +46,17 @@ export class AdminMoviesController {
     @ApiOperation({ summary: 'Archive a movie. 409 while upcoming showtimes have sold tickets' })
     archive(@Param('id', ParseIntPipe) id: number) {
         return this.adminMoviesService.archive(id);
+    }
+
+    @Post('movies/import')
+    @ApiOperation({ summary: 'Import a movie from TMDB, or return it if it is already added' })
+    importFromTmdb(@Body() dto: ImportMovieDto) {
+        return this.adminMoviesService.importFromTmdb(dto.tmdbId);
+    }
+
+    @Get('tmdb/search')
+    @ApiOperation({ summary: 'Search TMDB by title, with directors and whether each movie is already added' })
+    searchTmdb(@Query() query: TmdbSearchQueryDto) {
+        return this.adminMoviesService.searchTmdb(query.q);
     }
 }

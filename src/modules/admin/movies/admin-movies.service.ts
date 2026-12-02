@@ -9,6 +9,7 @@ import { EMPTY_STATS, toAdminMovie, type MovieStats } from './admin-movies.mappe
 import type { SaveMovieDto } from './dto/save-movie.dto.js';
 
 const WEEK_MS = 7 * 24 * 60 * 60_000;
+const TMDB_RESULTS = 8;
 
 @Injectable()
 export class AdminMoviesService {
@@ -63,6 +64,37 @@ export class AdminMoviesService {
 
         const updated = await this.prismaService.movie.update({ where: { id }, data: { status: MovieStatus.ARCHIVED } });
         return toAdminMovie(updated, { showtimesThisWeek: movie.showtimesThisWeek, soldUpcoming: movie.soldUpcoming });
+    }
+
+    async importFromTmdb(tmdbId: number) {
+        const movie = await this.moviesService.importFromTmdb(tmdbId);
+        return await this.findOne(movie.id);
+    }
+
+    async searchTmdb(query: string) {
+        const results = (await this.tmdbService.searchMovies(query)).slice(0, TMDB_RESULTS);
+
+        const [directors, saved] = await Promise.all([
+            Promise.allSettled(results.map((result) => this.tmdbService.getDirector(result.id))),
+            this.prismaService.movie.findMany({
+                where: { tmdbId: { in: results.map((result) => result.id) } },
+                select: { tmdbId: true },
+            }),
+        ]);
+        const savedIds = new Set(saved.map((movie) => movie.tmdbId));
+
+        return results.map((result, index) => {
+            const director = directors[index];
+
+            return {
+                tmdbId: result.id,
+                title: result.title,
+                year: result.release_date ? Number(result.release_date.slice(0, 4)) : null,
+                director: director.status === 'fulfilled' ? director.value : null,
+                tint: tintFor(result.id),
+                added: savedIds.has(result.id),
+            };
+        });
     }
 
     private assertCanArchive(stats: MovieStats) {
