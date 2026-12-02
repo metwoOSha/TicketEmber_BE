@@ -15,6 +15,7 @@ model User {
 
     orders      Order[]
     orderEvents OrderEvent[]
+    checkIns    CheckInScan[]
 
     @@map("users")
 }

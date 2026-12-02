@@ -1,0 +1,25 @@
+enum CheckInResult {
+    VALID
+    USED
+    WRONG_SHOWTIME
+    UNPAID
+    NOT_FOUND
+    CHECKED_IN
+
+    @@map("check_in_result")
+}
+
+/// Every ticket scan at the door, for the "last scans" list
+model CheckInScan {
+    id          Int           @id @default(autoincrement())
+    ticketCode  String        @map("ticket_code")
+    screeningId Int?          @map("screening_id")
+    screening   Screening?    @relation(fields: [screeningId], references: [id], onDelete: SetNull)
+    result      CheckInResult
+    actorId     String?       @map("actor_id") @db.Uuid
+    actor       User?         @relation(fields: [actorId], references: [id], onDelete: SetNull)
+    createdAt   DateTime      @default(now()) @map("created_at")
+
+    @@index([createdAt])
+    @@map("check_in_scans")
+}

@@ -27,8 +27,9 @@ model Screening {
     standardPrice Int             @map("standard_price")
     premiumPrice  Int             @map("premium_price")
 
-    seats ScreeningSeat[]
-    order Order[]
+    seats    ScreeningSeat[]
+    order    Order[]
+    checkIns CheckInScan[]
 
     @@index([startsAt])
     @@index([hallId, startsAt])

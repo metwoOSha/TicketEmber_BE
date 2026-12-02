@@ -1,6 +1,17 @@
 ```mermaid
 erDiagram
 
+        check_in_result {
+            VALID VALID
+USED USED
+WRONG_SHOWTIME WRONG_SHOWTIME
+UNPAID UNPAID
+NOT_FOUND NOT_FOUND
+CHECKED_IN CHECKED_IN
+        }
+    
+
+
         seat_type {
             STANDARD STANDARD
 PREMIUM PREMIUM
@@ -84,6 +95,16 @@ CANCELLED CANCELLED
 ADMIN ADMIN
         }
     
+  "check_in_scans" {
+    Int id "🗝️"
+    String ticket_code 
+    Int screening_id "❓"
+    CheckInResult result 
+    String actor_id "❓"
+    DateTime created_at 
+    }
+  
+
   "halls" {
     Int id "🗝️"
     String name 
@@ -213,6 +234,9 @@ ADMIN ADMIN
     DateTime updated_at 
     }
   
+    "check_in_scans" }o--|o "screenings" : "screening"
+    "check_in_scans" |o--|| "check_in_result" : "enum:result"
+    "check_in_scans" }o--|o "users" : "actor"
     "halls" |o--}o "screening_format" : "enum:formats"
     "seats" }o--|| "halls" : "hall"
     "seats" |o--|| "seat_type" : "enum:type"
