@@ -1,9 +1,11 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseIntPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../../../common/guards/roles.guard.js';
 import { Roles } from '../../../common/decorators/roles.decorator.js';
+import { CurrentUser } from '../../../common/decorators/current-user.decorator.js';
 import { Role } from '../../../generated/prisma/enums.js';
+import type { AuthUser } from '../../auth/auth.types.js';
 import { AdminShowtimesService } from './admin-showtimes.service.js';
 import { CreateShowtimeDto, ShowtimeCountsQueryDto, ShowtimePricesDto, ShowtimesDayQueryDto } from './dto/showtime.dto.js';
 
@@ -43,5 +45,12 @@ export class AdminShowtimesController {
     @ApiOperation({ summary: 'Change prices of seats still on sale' })
     updatePrices(@Param('id', ParseIntPipe) id: number, @Body() dto: ShowtimePricesDto) {
         return this.adminShowtimesService.updatePrices(id, dto);
+    }
+
+    @Post(':id/cancel')
+    @HttpCode(HttpStatus.OK)
+    @ApiOperation({ summary: 'Cancel a showtime: pending orders are cancelled, paid ones refunded' })
+    cancel(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number) {
+        return this.adminShowtimesService.cancel(id, user.id);
     }
 }

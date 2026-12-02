@@ -7,6 +7,7 @@ import { formatFromLabel, formatLabel } from '../../../common/utils/screening-fo
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import { createScreeningSeats } from '../../screenings/screening-seats.js';
 import { ADMIN_ORDER_INCLUDE, toAdminOrder } from '../orders/admin-orders.mapper.js';
+import { cancelOrders } from '../orders/cancel-orders.js';
 import type { CreateShowtimeDto, ShowtimePricesDto } from './dto/showtime.dto.js';
 import { CLEANING_MINUTES, filmEndsAt, nextFreeStart, showtimeStatus } from './showtime-rules.js';
 
@@ -147,6 +148,39 @@ export class AdminShowtimesService {
         ]);
 
         return (await this.findOne(id)).showtime;
+    }
+
+    /** Cancel a showtime: every pending order is cancelled, every paid one refunded */
+    async cancel(id: number, actorId: string) {
+        const showtime = await this.getShowtime(id);
+
+        if (showtime.endsAt <= new Date()) {
+            throw new ConflictException('Showtime is already over');
+        }
+
+        const cancelledOrders = await this.prismaService.$transaction(async (tx) => {
+            const updated = await tx.screening.updateMany({
+                where: { id, status: ScreeningStatus.ACTIVE },
+                data: { status: ScreeningStatus.CANCELLED },
+            });
+
+            if (updated.count === 0) {
+                throw new ConflictException('Showtime is already cancelled');
+            }
+
+            const orders = await tx.order.findMany({
+                where: { screeningId: id, status: { in: [OrderStatus.PENDING, OrderStatus.PAID] } },
+                select: { id: true },
+            });
+
+            return await cancelOrders(
+                tx,
+                orders.map((order) => order.id),
+                actorId
+            );
+        });
+
+        return { ...(await this.findOne(id)), cancelledOrders };
     }
 
     private async getShowtime(id: number): Promise<ShowtimeRow> {
