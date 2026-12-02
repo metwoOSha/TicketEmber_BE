@@ -1,17 +1,34 @@
+enum MovieStatus {
+    NOW
+    SOON
+    ARCHIVED
+
+    @@map("movie_status")
+}
+
 model Movie {
-    id             Int       @id @default(autoincrement())
-    tmdbId         Int       @unique @map("tmdb_id")
-    title          String
-    overview       String?
-    runtimeMinutes Int       @map("runtime_minutes")
-    posterPath     String?   @map("poster_path")
-    releaseDate    DateTime? @map("release_date")
-    genres         String[]
-    rating         Float?
-    createdAt      DateTime  @default(now()) @map("created_at")
-    updatedAt      DateTime  @updatedAt @map("updated_at")
+    id               Int         @id @default(autoincrement())
+    tmdbId           Int?        @unique @map("tmdb_id")
+    title            String
+    overview         String?
+    runtimeMinutes   Int         @map("runtime_minutes")
+    posterPath       String?     @map("poster_path")
+    releaseDate      DateTime?   @map("release_date")
+    genres           String[]
+    rating           Float?
+    status           MovieStatus @default(NOW)
+    opensAt          DateTime?   @map("opens_at")
+    ageRating        String?     @map("age_rating") @db.VarChar(8)
+    trailerKey       String?     @map("trailer_key")
+    originalLanguage String      @default("en") @map("original_language") @db.VarChar(8)
+    /// Two hex colours for cards without a poster: [light, dark]
+    tint             String[]    @default([])
+    lastSyncedAt     DateTime?   @map("last_synced_at")
+    createdAt        DateTime    @default(now()) @map("created_at")
+    updatedAt        DateTime    @updatedAt @map("updated_at")
 
     screenings Screening[]
 
+    @@index([status])
     @@map("movies")
 }

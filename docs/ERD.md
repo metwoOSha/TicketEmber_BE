@@ -10,6 +10,14 @@ BLOCKED BLOCKED
     
 
 
+        movie_status {
+            NOW NOW
+SOON SOON
+ARCHIVED ARCHIVED
+        }
+    
+
+
         order_event_type {
             CREATED CREATED
 PAYMENT_FAILED PAYMENT_FAILED
@@ -100,7 +108,7 @@ ADMIN ADMIN
 
   "movies" {
     Int id "🗝️"
-    Int tmdb_id 
+    Int tmdb_id "❓"
     String title 
     String overview "❓"
     Int runtime_minutes 
@@ -108,6 +116,13 @@ ADMIN ADMIN
     DateTime release_date "❓"
     String genres 
     Float rating "❓"
+    MovieStatus status 
+    DateTime opens_at "❓"
+    String age_rating "❓"
+    String trailer_key "❓"
+    String original_language 
+    String tint 
+    DateTime last_synced_at "❓"
     DateTime created_at 
     DateTime updated_at 
     }
@@ -201,6 +216,7 @@ ADMIN ADMIN
     "halls" |o--}o "screening_format" : "enum:formats"
     "seats" }o--|| "halls" : "hall"
     "seats" |o--|| "seat_type" : "enum:type"
+    "movies" |o--|| "movie_status" : "enum:status"
     "order_events" }o--|| "orders" : "order"
     "order_events" |o--|| "order_event_type" : "enum:type"
     "order_events" }o--|o "users" : "actor"
