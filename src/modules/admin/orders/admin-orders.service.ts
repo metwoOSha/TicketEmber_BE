@@ -1,8 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '../../../generated/prisma/client.js';
 import { OrderStatus } from '../../../generated/prisma/enums.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import { ADMIN_ORDER_INCLUDE, toAdminOrder } from './admin-orders.mapper.js';
+import { cancelOrders } from './cancel-orders.js';
 import { ORDER_FILTERS, type FindOrdersQueryDto, type OrderFilterStatus } from './dto/find-orders-query.dto.js';
 
 const PAGE_SIZE = 20;
@@ -34,6 +35,37 @@ export class AdminOrdersService {
             pages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
             counts,
         };
+    }
+
+    async findOne(id: string) {
+        const order = await this.prismaService.order.findUnique({ where: { id }, include: ADMIN_ORDER_INCLUDE });
+
+        if (!order) {
+            throw new NotFoundException(`Order ${id} not found`);
+        }
+
+        return toAdminOrder(order);
+    }
+
+    /** Cancel a pending or paid order; a paid one is refunded */
+    async cancel(id: string, actorId: string) {
+        const order = await this.prismaService.order.findUnique({ where: { id }, include: { screening: { select: { endsAt: true } } } });
+
+        if (!order) {
+            throw new NotFoundException(`Order ${id} not found`);
+        }
+
+        if (order.screening.endsAt <= new Date()) {
+            throw new ConflictException('The showtime is over, the order can not be cancelled');
+        }
+
+        const cancelled = await this.prismaService.$transaction((tx) => cancelOrders(tx, [id], actorId));
+
+        if (cancelled === 0) {
+            throw new ConflictException('Only pending or paid orders can be cancelled');
+        }
+
+        return await this.findOne(id);
     }
 
     private searchWhere(q: string | undefined): Prisma.OrderWhereInput {
