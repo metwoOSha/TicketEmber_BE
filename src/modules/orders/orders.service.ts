@@ -1,14 +1,30 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { CreateOrderDto } from './dto/create-order.dto.js';
+import { generateOrderCode } from '../../common/utils/order-code.js';
+import { isUniqueViolation } from '../../common/utils/prisma-errors.js';
 
 const HOLD_MINUTES = 15;
+const CODE_ATTEMPTS = 3;
 
 @Injectable()
 export class OrdersService {
     constructor(private readonly prismaService: PrismaService) {}
 
     async create(userId: string, dto: CreateOrderDto) {
+        for (let attempt = 1; ; attempt++) {
+            try {
+                return await this.createOnce(userId, dto, generateOrderCode());
+            } catch (error) {
+                if (isUniqueViolation(error) && attempt < CODE_ATTEMPTS) {
+                    continue;
+                }
+                throw error;
+            }
+        }
+    }
+
+    private createOnce(userId: string, dto: CreateOrderDto, code: string) {
         return this.prismaService.$transaction(async (tx) => {
             const screening = await tx.screening.findUnique({ where: { id: dto.screeningId } });
 
@@ -45,6 +61,7 @@ export class OrdersService {
 
             return tx.order.create({
                 data: {
+                    code,
                     userId,
                     screeningId: dto.screeningId,
                     totalAmount,

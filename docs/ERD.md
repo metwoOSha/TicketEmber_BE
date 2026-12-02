@@ -96,6 +96,7 @@ ADMIN ADMIN
 
   "orders" {
     String id "🗝️"
+    String code 
     String user_id 
     Int screening_id 
     OrderStatus status 
