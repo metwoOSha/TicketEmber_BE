@@ -5,6 +5,7 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { CreateOrderDto } from './dto/create-order.dto.js';
+import { PayOrderDto } from './dto/pay-order.dto.js';
 
 @ApiTags('orders')
 @Controller('orders')
@@ -50,5 +51,14 @@ export class OrdersController {
     @ApiOperation({ summary: 'Cancel a pending order and release its seats' })
     cancel(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
         return this.ordersService.cancel(user.id, id);
+    }
+
+    @Post(':id/pay')
+    @HttpCode(HttpStatus.OK)
+    @UseGuards(JwtAuthGuard)
+    @ApiBearerAuth()
+    @ApiOperation({ summary: 'Pay a pending order (fake payment)' })
+    pay(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: PayOrderDto) {
+        return this.ordersService.pay(user.id, id, dto);
     }
 }

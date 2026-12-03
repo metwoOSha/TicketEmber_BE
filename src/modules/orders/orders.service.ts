@@ -4,6 +4,9 @@ import { CreateOrderDto } from './dto/create-order.dto.js';
 import { generateOrderCode } from '../../common/utils/order-code.js';
 import { isUniqueViolation } from '../../common/utils/prisma-errors.js';
 import { OrderEventType } from '../../generated/prisma/enums.js';
+import { PayOrderDto } from './dto/pay-order.dto.js';
+import { randomUUID } from 'node:crypto';
+import { ticketCode } from '../../common/utils/ticket-code.js';
 
 const HOLD_MINUTES = 15;
 const CODE_ATTEMPTS = 3;
@@ -162,6 +165,100 @@ export class OrdersService {
                 where: { id: orderId },
                 include: { orderItems: true },
             });
+        });
+    }
+
+    async pay(userId: string, orderId: string, dto: PayOrderDto) {
+        return this.prismaService.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM orders WHERE id = ${orderId}::uuid FOR UPDATE`;
+
+            const order = await tx.order.findFirst({
+                where: { id: orderId, userId },
+                include: { orderItems: true },
+            });
+
+            if (!order) {
+                throw new NotFoundException('Order not found');
+            }
+
+            if (order.status === 'PAID') {
+                return { status: 'paid' as const, order };
+            }
+
+            if (order.status !== 'PENDING') {
+                throw new ConflictException(`Order is ${order.status.toLowerCase()} and can not be paid`);
+            }
+
+            if (order.expiresAt <= new Date()) {
+                const expired = await tx.order.update({
+                    where: { id: orderId },
+                    data: {
+                        status: 'EXPIRED',
+                        events: { create: { type: OrderEventType.EXPIRED } },
+                    },
+                    include: { orderItems: true },
+                });
+
+                return { status: 'expired' as const, order: expired };
+            }
+
+            if (dto.simulateFail) {
+                await tx.payment.create({
+                    data: {
+                        orderId,
+                        provider: 'FAKE',
+                        providerPaymentId: `fake_${randomUUID()}`,
+                        status: 'FAILED',
+                        amount: order.totalAmount,
+                    },
+                });
+
+                await tx.orderEvent.create({
+                    data: { orderId, type: OrderEventType.PAYMENT_FAILED },
+                });
+
+                return { status: 'declined' as const, order };
+            }
+
+            const seatIds = order.orderItems.map((item) => item.screeningSeatId);
+
+            const sold = await tx.screeningSeat.updateMany({
+                where: { id: { in: seatIds }, status: 'HELD' },
+                data: { status: 'SOLD', heldUntil: null },
+            });
+
+            if (sold.count !== seatIds.length) {
+                throw new ConflictException('Some seats are no longer held for this order');
+            }
+
+            await tx.payment.create({
+                data: {
+                    orderId,
+                    provider: 'FAKE',
+                    providerPaymentId: `fake_${randomUUID()}`,
+                    status: 'SUCCEEDED',
+                    amount: order.totalAmount,
+                },
+            });
+
+            await tx.ticket.createMany({
+                data: order.orderItems.map((item, index) => ({
+                    orderId,
+                    screeningSeatId: item.screeningSeatId,
+                    code: ticketCode(order.code, index),
+                })),
+            });
+
+            const paid = await tx.order.update({
+                where: { id: orderId },
+                data: {
+                    status: 'PAID',
+                    events: { create: { type: OrderEventType.PAID, actorId: userId } },
+                },
+                include: { orderItems: true },
+            });
+
+            return { status: 'paid' as const, order: paid };
         });
     }
 }
