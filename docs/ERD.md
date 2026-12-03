@@ -227,6 +227,7 @@ ADMIN ADMIN
 
   "users" {
     String id "🗝️"
+    String name "❓"
     String email 
     String password_hash 
     Role role 
