@@ -3,6 +3,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { CreateOrderDto } from './dto/create-order.dto.js';
 import { generateOrderCode } from '../../common/utils/order-code.js';
 import { isUniqueViolation } from '../../common/utils/prisma-errors.js';
+import { OrderEventType } from '../../generated/prisma/enums.js';
 
 const HOLD_MINUTES = 15;
 const CODE_ATTEMPTS = 3;
@@ -76,6 +77,9 @@ export class OrdersService {
                             price: seat.price,
                         })),
                     },
+                    events: {
+                        create: { type: OrderEventType.CREATED, actorId: userId },
+                    },
                 },
                 include: { orderItems: true },
             });
@@ -109,6 +113,10 @@ export class OrdersService {
             if (updated.count === 0) {
                 throw new ConflictException('Only pending orders can be cancelled');
             }
+
+            await tx.orderEvent.create({
+                data: { orderId, type: OrderEventType.CANCELLED, actorId: userId },
+            });
 
             if (order.expiresAt > new Date()) {
                 await tx.screeningSeat.updateMany({

@@ -145,8 +145,8 @@ describe('Admin showtimes', () => {
 
         const paidOrder = result.orders.find((order) => order.id === paid.id)!;
         expect(paidOrder.payment).toBe('Refunded');
-        expect(paidOrder.events.map((event) => event.type)).toEqual(['cancelled', 'refunded']);
-        expect(paidOrder.events[0].text).toBe('Cancelled by admin');
+        expect(paidOrder.events.map((event) => event.type)).toEqual(['created', 'cancelled', 'refunded']);
+        expect(paidOrder.events[1].text).toBe('Cancelled by admin');
 
         expect(await prisma.screeningSeat.count({ where: { screeningId: showtimeId, status: { not: 'FREE' } } })).toBe(0);
     });
