@@ -114,6 +114,19 @@ export class OrdersService {
         return { order };
     }
 
+    async findOne(userId: string, orderId: string) {
+        const order = await this.prismaService.order.findFirst({
+            where: { id: orderId, userId },
+            include: { orderItems: true },
+        });
+
+        if (!order) {
+            throw new NotFoundException('Order not found');
+        }
+
+        return order;
+    }
+
     async cancel(userId: string, orderId: string) {
         return this.prismaService.$transaction(async (tx) => {
             const order = await tx.order.findFirst({

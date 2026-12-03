@@ -35,6 +35,14 @@ export class OrdersController {
         return this.ordersService.findUnpaid(user.id);
     }
 
+    @Get(':id')
+    @UseGuards(JwtAuthGuard)
+    @ApiBearerAuth()
+    @ApiOperation({ summary: 'One of my orders' })
+    findOne(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+        return this.ordersService.findOne(user.id, id);
+    }
+
     @Post(':id/cancel')
     @HttpCode(HttpStatus.OK)
     @UseGuards(JwtAuthGuard)
