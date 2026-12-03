@@ -135,4 +135,21 @@ describe('OrdersService.create validation', () => {
         expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
         expect(results.find((r): r is PromiseRejectedResult => r.status === 'rejected')?.reason).toBeInstanceOf(ConflictException);
     });
+
+    it('returns my unpaid order, or null when there is none or its hold ran out', async () => {
+        await prisma.order.updateMany({ where: { userId, status: 'PENDING' }, data: { status: 'CANCELLED' } });
+        await prisma.screeningSeat.updateMany({ where: { screeningId: futureScreeningId }, data: { status: 'FREE', heldUntil: null } });
+
+        await expect(ordersService.findUnpaid(userId)).resolves.toEqual({ order: null });
+
+        const created = await ordersService.create(userId, { screeningId: futureScreeningId, screeningSeatIds: [freeSeatIds[0]] });
+
+        const { order } = await ordersService.findUnpaid(userId);
+        expect(order?.id).toBe(created.id);
+        expect(order?.orderItems).toHaveLength(1);
+
+        await prisma.order.update({ where: { id: created.id }, data: { expiresAt: new Date(Date.now() - 1000) } });
+
+        await expect(ordersService.findUnpaid(userId)).resolves.toEqual({ order: null });
+    });
 });
