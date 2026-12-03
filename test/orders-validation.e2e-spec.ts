@@ -152,4 +152,22 @@ describe('OrdersService.create validation', () => {
 
         await expect(ordersService.findUnpaid(userId)).resolves.toEqual({ order: null });
     });
+
+    it('returns my order by id, and 404 for an order of another user', async () => {
+        const { order } = await ordersService.findUnpaid(userId);
+        const mine = order ?? (await ordersService.create(userId, { screeningId: futureScreeningId, screeningSeatIds: [freeSeatIds[1]] }));
+
+        await expect(ordersService.findOne(userId, mine.id)).resolves.toMatchObject({ id: mine.id, userId });
+
+        const stranger = await prisma.user.create({
+            data: { email: `stranger-${Date.now()}@test.local`, passwordHash: 'not-a-real-hash' },
+        });
+        try {
+            await expect(ordersService.findOne(stranger.id, mine.id)).rejects.toBeInstanceOf(NotFoundException);
+        } finally {
+            await prisma.user.delete({ where: { id: stranger.id } });
+        }
+
+        await expect(ordersService.findOne(userId, '00000000-0000-4000-8000-000000000000')).rejects.toBeInstanceOf(NotFoundException);
+    });
 });
