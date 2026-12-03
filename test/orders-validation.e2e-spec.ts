@@ -5,7 +5,7 @@ import { OrdersService } from '../src/modules/orders/orders.service.js';
 import { databaseConfig } from '../src/config/database.config.js';
 import { PrismaModule } from '../src/prisma/prisma.module.js';
 import { OrdersModule } from '../src/modules/orders/orders.module.js';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 
 describe('OrdersService.create validation', () => {
     let moduleRef: TestingModule;
@@ -14,6 +14,8 @@ describe('OrdersService.create validation', () => {
     let userId: string;
     let movieId: number;
     let pastScreeningId: number;
+    let futureScreeningId: number;
+    let freeSeatIds: number[];
 
     beforeAll(async () => {
         if (!process.env['DATABASE_URL']?.includes('_test')) {
@@ -62,10 +64,32 @@ describe('OrdersService.create validation', () => {
             },
         });
         pastScreeningId = screening.id;
+
+        const futureStartsAt = new Date(Date.UTC(2030, 0, 1, 18));
+        const future = await prisma.screening.create({
+            data: {
+                movieId,
+                hallId: hall.id,
+                startsAt: futureStartsAt,
+                endsAt: new Date(futureStartsAt.getTime() + 2 * 60 * 60 * 1000),
+                standardPrice: 15000,
+                premiumPrice: 25000,
+            },
+        });
+        futureScreeningId = future.id;
+
+        const seats = await prisma.seat.findMany({ where: { hallId: hall.id }, take: 3, orderBy: { id: 'asc' } });
+        await prisma.screeningSeat.createMany({
+            data: seats.map((seat) => ({ screeningId: futureScreeningId, seatId: seat.id, price: 15000 })),
+        });
+        freeSeatIds = (await prisma.screeningSeat.findMany({ where: { screeningId: futureScreeningId }, orderBy: { id: 'asc' } })).map(
+            (seat) => seat.id
+        );
     });
 
     afterAll(async () => {
-        await prisma.screening.delete({ where: { id: pastScreeningId } });
+        await prisma.order.deleteMany({ where: { userId } });
+        await prisma.screening.deleteMany({ where: { id: { in: [pastScreeningId, futureScreeningId] } } });
         await prisma.movie.delete({ where: { id: movieId } });
         await prisma.user.delete({ where: { id: userId } });
         await moduleRef.close();
@@ -81,5 +105,34 @@ describe('OrdersService.create validation', () => {
         await expect(ordersService.create(userId, { screeningId: pastScreeningId, screeningSeatIds: [1] })).rejects.toBeInstanceOf(
             BadRequestException
         );
+    });
+
+    it('allows only one unpaid order per user', async () => {
+        const first = await ordersService.create(userId, { screeningId: futureScreeningId, screeningSeatIds: [freeSeatIds[0]] });
+
+        const error = await ordersService
+            .create(userId, { screeningId: futureScreeningId, screeningSeatIds: [freeSeatIds[1]] })
+            .catch((e: unknown) => e);
+
+        expect(error).toBeInstanceOf(ConflictException);
+        expect((error as ConflictException).getResponse()).toMatchObject({ orderId: first.id });
+
+        await ordersService.cancel(userId, first.id);
+
+        await expect(
+            ordersService.create(userId, { screeningId: futureScreeningId, screeningSeatIds: [freeSeatIds[1]] })
+        ).resolves.toMatchObject({ status: 'PENDING' });
+    });
+
+    it('lets two parallel requests of one user create only one order', async () => {
+        await prisma.order.updateMany({ where: { userId, status: 'PENDING' }, data: { status: 'CANCELLED' } });
+
+        const results = await Promise.allSettled([
+            ordersService.create(userId, { screeningId: futureScreeningId, screeningSeatIds: [freeSeatIds[0]] }),
+            ordersService.create(userId, { screeningId: futureScreeningId, screeningSeatIds: [freeSeatIds[2]] }),
+        ]);
+
+        expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+        expect(results.find((r): r is PromiseRejectedResult => r.status === 'rejected')?.reason).toBeInstanceOf(ConflictException);
     });
 });

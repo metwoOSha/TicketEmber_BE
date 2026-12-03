@@ -27,6 +27,17 @@ export class OrdersService {
 
     private createOnce(userId: string, dto: CreateOrderDto, code: string) {
         return this.prismaService.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+
+            const unpaid = await tx.order.findFirst({
+                where: { userId, status: 'PENDING', expiresAt: { gt: new Date() } },
+                select: { id: true },
+            });
+
+            if (unpaid) {
+                throw new ConflictException({ message: 'You already have an unpaid order', orderId: unpaid.id });
+            }
+
             const screening = await tx.screening.findUnique({ where: { id: dto.screeningId } });
 
             if (!screening) {

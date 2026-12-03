@@ -21,6 +21,7 @@ describe('Admin showtimes', () => {
     let movieId: number;
     let adminId: string;
     let userId: string;
+    let buyerId: string;
     let showtimeId: number;
 
     const date = addDays(cinemaDate(new Date()), 3);
@@ -64,6 +65,7 @@ describe('Admin showtimes', () => {
         const stamp = Date.now();
         adminId = (await prisma.user.create({ data: { email: `admin-${stamp}@test.local`, passwordHash: 'x', role: 'ADMIN' } })).id;
         userId = (await prisma.user.create({ data: { email: `guest-${stamp}@test.local`, passwordHash: 'x' } })).id;
+        buyerId = (await prisma.user.create({ data: { email: `buyer-${stamp}@test.local`, passwordHash: 'x' } })).id;
     });
 
     afterAll(async () => {
@@ -75,7 +77,7 @@ describe('Admin showtimes', () => {
         await prisma.screening.deleteMany({ where: { id: { in: screeningIds } } });
         await prisma.hall.delete({ where: { id: hallId } });
         await prisma.movie.delete({ where: { id: movieId } });
-        await prisma.user.deleteMany({ where: { id: { in: [adminId, userId] } } });
+        await prisma.user.deleteMany({ where: { id: { in: [adminId, userId, buyerId] } } });
 
         await moduleRef.close();
     });
@@ -121,7 +123,8 @@ describe('Admin showtimes', () => {
 
     it('cancels a showtime: cancels pending orders, refunds paid ones and frees seats', async () => {
         const seats = await prisma.screeningSeat.findMany({ where: { screeningId: showtimeId, status: 'FREE' }, take: 2 });
-        const paid = await orders.create(userId, { screeningId: showtimeId, screeningSeatIds: seats.map((s) => s.id) });
+        // Another user: the guest still has the unpaid order from the prices test
+        const paid = await orders.create(buyerId, { screeningId: showtimeId, screeningSeatIds: seats.map((s) => s.id) });
 
         await prisma.order.update({ where: { id: paid.id }, data: { status: 'PAID' } });
         await prisma.screeningSeat.updateMany({ where: { id: { in: seats.map((s) => s.id) } }, data: { status: 'SOLD', heldUntil: null } });

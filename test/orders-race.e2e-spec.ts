@@ -18,6 +18,7 @@ describe('Orders race condition', () => {
     let movieId: number;
     let screeningId: number;
     let seatIds: number[];
+    let racerIds: string[] = [];
 
     beforeAll(async () => {
         if (!process.env['DATABASE_URL']?.includes('_test')) {
@@ -71,9 +72,14 @@ describe('Orders race condition', () => {
         await prisma.order.deleteMany({ where: { screeningId } });
         await prisma.screening.delete({ where: { id: screeningId } });
         await prisma.movie.delete({ where: { id: movieId } });
-        await prisma.user.delete({ where: { id: userId } });
+        await prisma.user.deleteMany({ where: { id: { in: [userId, ...racerIds] } } });
 
         await moduleRef.close();
+    });
+
+    // One user can have only one unpaid order, so every test starts without one
+    beforeEach(async () => {
+        await prisma.order.updateMany({ where: { userId, status: 'PENDING' }, data: { status: 'CANCELLED' } });
     });
 
     it('prepares a screening with seats', () => {
@@ -85,8 +91,16 @@ describe('Orders race condition', () => {
         const seatId = seatIds[0]!;
         const attempts = 10;
 
+        // Different users, so the requests race for the seat and not for the one-unpaid-order rule
+        const racers = await Promise.all(
+            Array.from({ length: attempts }, (_, i) =>
+                prisma.user.create({ data: { email: `racer-${i}-${Date.now()}@test.local`, passwordHash: 'not-a-real-hash' } })
+            )
+        );
+        racerIds = racers.map((racer) => racer.id);
+
         const results = await Promise.allSettled(
-            Array.from({ length: attempts }, () => ordersService.create(userId, { screeningId, screeningSeatIds: [seatId] }))
+            racers.map((racer) => ordersService.create(racer.id, { screeningId, screeningSeatIds: [seatId] }))
         );
 
         const fulfilled = results.filter((r) => r.status === 'fulfilled');
