@@ -18,8 +18,22 @@ export class RedisService implements OnModuleDestroy {
         return this.client.get(key);
     }
 
-    async del(key: string): Promise<void> {
-        await this.client.del(key);
+    async del(...keys: string[]): Promise<void> {
+        if (keys.length === 0) return;
+        await this.client.del(...keys);
+    }
+
+    /** Add a member to a set and (re)start the set's TTL */
+    async addToSet(key: string, member: string, ttlSeconds: number): Promise<void> {
+        await this.client.multi().sadd(key, member).expire(key, ttlSeconds).exec();
+    }
+
+    async removeFromSet(key: string, member: string): Promise<void> {
+        await this.client.srem(key, member);
+    }
+
+    getSet(key: string): Promise<string[]> {
+        return this.client.smembers(key);
     }
 
     async onModuleDestroy(): Promise<void> {

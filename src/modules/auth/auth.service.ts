@@ -52,6 +52,7 @@ export class AuthService {
         }
 
         await this.redis.del(`refresh:${hash}`);
+        await this.redis.removeFromSet(this.userTokensKey(userId), hash);
 
         const user = await this.usersService.findById(userId);
 
@@ -64,8 +65,18 @@ export class AuthService {
 
     async logout(refreshToken: string) {
         const hash = this.hashToken(refreshToken);
+        const userId = await this.redis.get(`refresh:${hash}`);
 
         await this.redis.del(`refresh:${hash}`);
+
+        if (userId) {
+            await this.redis.removeFromSet(this.userTokensKey(userId), hash);
+        }
+    }
+
+    /** Set of hashes of the user's refresh tokens, to revoke them all at once */
+    private userTokensKey(userId: string): string {
+        return `refresh-tokens:${userId}`;
     }
 
     private hashToken(token: string): string {
@@ -77,6 +88,7 @@ export class AuthService {
         const hash = this.hashToken(token);
 
         await this.redis.set(`refresh:${hash}`, userId, REFRESH_TTL_SECONDS);
+        await this.redis.addToSet(this.userTokensKey(userId), hash, REFRESH_TTL_SECONDS);
 
         return token;
     }
