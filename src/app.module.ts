@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { appConfig, databaseConfig, redisConfig, validateEnv } from './config/index.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { HallsModule } from './modules/halls/halls.module.js';
@@ -10,6 +10,7 @@ import { AuthModule } from './modules/auth/auth.module.js';
 import { RedisModule } from './redis/redis.module.js';
 import { OrdersModule } from './modules/orders/orders.module.js';
 import { AdminModule } from './modules/admin/admin.module.js';
+import { BullModule } from '@nestjs/bullmq';
 
 @Module({
     imports: [
@@ -17,6 +18,12 @@ import { AdminModule } from './modules/admin/admin.module.js';
             isGlobal: true,
             validate: validateEnv,
             load: [appConfig, databaseConfig, redisConfig],
+        }),
+        BullModule.forRootAsync({
+            inject: [ConfigService],
+            useFactory: (configService: ConfigService) => ({
+                connection: { url: configService.getOrThrow<string>('REDIS_URL') },
+            }),
         }),
         PrismaModule,
         HallsModule,
