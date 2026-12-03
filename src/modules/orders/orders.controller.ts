@@ -27,6 +27,14 @@ export class OrdersController {
         return this.ordersService.findAllByUser(user.id);
     }
 
+    @Get('unpaid')
+    @UseGuards(JwtAuthGuard)
+    @ApiBearerAuth()
+    @ApiOperation({ summary: 'My unpaid order with a live seat hold, or null' })
+    findUnpaid(@CurrentUser() user: AuthUser) {
+        return this.ordersService.findUnpaid(user.id);
+    }
+
     @Post(':id/cancel')
     @HttpCode(HttpStatus.OK)
     @UseGuards(JwtAuthGuard)

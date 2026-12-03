@@ -105,6 +105,15 @@ export class OrdersService {
         });
     }
 
+    async findUnpaid(userId: string) {
+        const order = await this.prismaService.order.findFirst({
+            where: { userId, status: 'PENDING', expiresAt: { gt: new Date() } },
+            include: { orderItems: true },
+        });
+
+        return { order };
+    }
+
     async cancel(userId: string, orderId: string) {
         return this.prismaService.$transaction(async (tx) => {
             const order = await tx.order.findFirst({
