@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Patch, Post, UseGuards } from '@nestjs/common';
 import { AuthService } from './auth.service.js';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { RegisterDto } from './dto/register.dto.js';
@@ -7,6 +7,7 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import type { AuthUser } from './auth.types.js';
 import { RefreshTokenDto } from './dto/refresh-token.dto.js';
+import { ChangePasswordDto } from './dto/change-password.dto.js';
 
 @ApiTags('auth')
 @Controller('auth')
@@ -46,5 +47,13 @@ export class AuthController {
     @ApiOperation({ summary: 'Revoke refresh token' })
     logout(@Body() dto: RefreshTokenDto) {
         return this.authService.logout(dto.refreshToken);
+    }
+
+    @Patch('password')
+    @UseGuards(JwtAuthGuard)
+    @ApiBearerAuth()
+    @ApiOperation({ summary: 'Change my password, log out other devices and get a new token pair' })
+    changePassword(@CurrentUser() user: AuthUser, @Body() dto: ChangePasswordDto) {
+        return this.authService.changePassword(user.id, dto);
     }
 }

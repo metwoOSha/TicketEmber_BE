@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { UsersService } from '../users/users.service.js';
 import { RegisterDto } from './dto/register.dto.js';
 import * as argon2 from 'argon2';
@@ -7,6 +7,7 @@ import { LoginDto } from './dto/login.dto.js';
 import { RedisService } from '../../redis/redis.service.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { Role } from '../../generated/prisma/enums.js';
+import { ChangePasswordDto } from './dto/change-password.dto.js';
 
 const REFRESH_TTL_SECONDS = 7 * 24 * 60 * 60;
 
@@ -72,6 +73,37 @@ export class AuthService {
         if (userId) {
             await this.redis.removeFromSet(this.userTokensKey(userId), hash);
         }
+    }
+
+    /** Change the password and log out every other device. The caller gets a fresh token pair to stay logged in. */
+    async changePassword(userId: string, dto: ChangePasswordDto) {
+        const user = await this.usersService.findById(userId);
+
+        if (!user) {
+            throw new UnauthorizedException('User not found');
+        }
+
+        // 400, not 401: the session is fine, only the typed password is wrong
+        if (!(await argon2.verify(user.passwordHash, dto.currentPassword))) {
+            throw new BadRequestException('Current password is wrong');
+        }
+
+        if (dto.currentPassword === dto.newPassword) {
+            throw new BadRequestException('New password must be different from the current one');
+        }
+
+        await this.usersService.updatePasswordHash(user.id, await argon2.hash(dto.newPassword));
+        await this.revokeAllRefreshTokens(user.id);
+
+        return this.issueTokens(user);
+    }
+
+    /** Every refresh token of the user stops working. Access tokens still live until they expire (15 minutes). */
+    private async revokeAllRefreshTokens(userId: string) {
+        const key = this.userTokensKey(userId);
+        const hashes = await this.redis.getSet(key);
+
+        await this.redis.del(...hashes.map((hash) => `refresh:${hash}`), key);
     }
 
     /** Set of hashes of the user's refresh tokens, to revoke them all at once */

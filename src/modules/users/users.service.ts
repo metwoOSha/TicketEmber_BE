@@ -26,6 +26,10 @@ export class UsersService {
         return await this.prismaService.user.findUnique({ where: { id } });
     }
 
+    async updatePasswordHash(id: string, passwordHash: string) {
+        await this.prismaService.user.update({ where: { id }, data: { passwordHash } });
+    }
+
     async getProfile(id: string) {
         const user = await this.prismaService.user.findUnique({ where: { id }, select: PROFILE_SELECT });
 
