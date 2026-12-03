@@ -7,18 +7,31 @@ import { OrderEventType } from '../../generated/prisma/enums.js';
 import { PayOrderDto } from './dto/pay-order.dto.js';
 import { randomUUID } from 'node:crypto';
 import { ticketCode } from '../../common/utils/ticket-code.js';
+import { InjectQueue } from '@nestjs/bullmq';
+import { Queue } from 'bullmq';
 
 const HOLD_MINUTES = 15;
 const CODE_ATTEMPTS = 3;
 
 @Injectable()
 export class OrdersService {
-    constructor(private readonly prismaService: PrismaService) {}
+    constructor(
+        private readonly prismaService: PrismaService,
+        @InjectQueue('orders') private readonly ordersQueue: Queue
+    ) {}
 
     async create(userId: string, dto: CreateOrderDto) {
         for (let attempt = 1; ; attempt++) {
             try {
-                return await this.createOnce(userId, dto, generateOrderCode());
+                const order = await this.createOnce(userId, dto, generateOrderCode());
+
+                await this.ordersQueue.add(
+                    'expire-order',
+                    { orderId: order.id },
+                    { delay: HOLD_MINUTES * 60_000, jobId: `expire-${order.id}`, removeOnComplete: true }
+                );
+
+                return order;
             } catch (error) {
                 if (isUniqueViolation(error) && attempt < CODE_ATTEMPTS) {
                     continue;
