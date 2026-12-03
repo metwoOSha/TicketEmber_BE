@@ -9,11 +9,12 @@ export class UsersService {
         return await this.prismaService.user.findUnique({ where: { email } });
     }
 
-    async create(email: string, passwordHash: string) {
+    async create(email: string, passwordHash: string, name?: string) {
         return await this.prismaService.user.create({
             data: {
                 email,
                 passwordHash,
+                name,
             },
         });
     }

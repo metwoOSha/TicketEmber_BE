@@ -27,9 +27,9 @@ export class AuthService {
 
         const passwordHash = await argon2.hash(dto.password);
 
-        const user = await this.usersService.create(dto.email, passwordHash);
+        const user = await this.usersService.create(dto.email, passwordHash, dto.name);
 
-        return { id: user.id, email: user.email, role: user.role };
+        return { id: user.id, email: user.email, name: user.name, role: user.role };
     }
 
     async login(dto: LoginDto) {
