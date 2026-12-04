@@ -12,5 +12,9 @@ export class OrdersProcessor extends WorkerHost {
         if (job.name === 'expire-order') {
             await this.ordersService.expire(job.data.orderId);
         }
+
+        if (job.name === 'expire-overdue') {
+            return await this.ordersService.expireOverdue();
+        }
     }
 }

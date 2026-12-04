@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, OnApplicationBootstrap } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { CreateOrderDto } from './dto/create-order.dto.js';
 import { generateOrderCode } from '../../common/utils/order-code.js';
@@ -14,11 +14,23 @@ const HOLD_MINUTES = 15;
 const CODE_ATTEMPTS = 3;
 
 @Injectable()
-export class OrdersService {
+export class OrdersService implements OnApplicationBootstrap {
     constructor(
         private readonly prismaService: PrismaService,
         @InjectQueue('orders') private readonly ordersQueue: Queue
     ) {}
+
+    async onApplicationBootstrap() {
+        if (process.env['NODE_ENV'] === 'test') {
+            return;
+        }
+
+        await this.ordersQueue.upsertJobScheduler(
+            'expire-overdue',
+            { every: 60_000 },
+            { name: 'expire-overdue', opts: { removeOnComplete: true, removeOnFail: 100 } }
+        );
+    }
 
     async create(userId: string, dto: CreateOrderDto) {
         for (let attempt = 1; ; attempt++) {
@@ -305,5 +317,19 @@ export class OrdersService {
                 data: { status: 'FREE', heldUntil: null },
             });
         });
+    }
+
+    async expireOverdue() {
+        const overdue = await this.prismaService.order.findMany({
+            where: { status: 'PENDING', expiresAt: { lte: new Date() } },
+            select: { id: true },
+            take: 100,
+        });
+
+        for (const order of overdue) {
+            await this.expire(order.id);
+        }
+
+        return overdue.length;
     }
 }
