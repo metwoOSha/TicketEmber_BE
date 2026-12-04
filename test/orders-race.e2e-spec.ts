@@ -1,5 +1,6 @@
 import { ConflictException } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { BullModule } from '@nestjs/bullmq';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { databaseConfig } from '../src/config/index.js';
 import { OrdersModule } from '../src/modules/orders/orders.module.js';
@@ -26,7 +27,14 @@ describe('Orders race condition', () => {
         }
 
         moduleRef = await Test.createTestingModule({
-            imports: [ConfigModule.forRoot({ isGlobal: true, load: [databaseConfig] }), PrismaModule, OrdersModule, ScreeningsModule],
+            imports: [
+                ConfigModule.forRoot({ isGlobal: true, load: [databaseConfig] }),
+                // OrdersModule has a queue worker, it needs Redis
+                BullModule.forRoot({ connection: { url: process.env['REDIS_URL'] } }),
+                PrismaModule,
+                OrdersModule,
+                ScreeningsModule,
+            ],
         }).compile();
 
         await moduleRef.init();

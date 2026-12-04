@@ -1,5 +1,6 @@
 import { ConflictException } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { BullModule } from '@nestjs/bullmq';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { addDays, cinemaDate } from '../src/common/utils/cinema-time.js';
 import { buildHallSeats } from '../src/common/utils/hall-layout.js';
@@ -42,7 +43,14 @@ describe('Admin showtimes', () => {
         }
 
         moduleRef = await Test.createTestingModule({
-            imports: [ConfigModule.forRoot({ isGlobal: true, load: [databaseConfig] }), PrismaModule, AdminShowtimesModule, OrdersModule],
+            imports: [
+                ConfigModule.forRoot({ isGlobal: true, load: [databaseConfig] }),
+                // OrdersModule has a queue worker, it needs Redis
+                BullModule.forRoot({ connection: { url: process.env['REDIS_URL'] } }),
+                PrismaModule,
+                AdminShowtimesModule,
+                OrdersModule,
+            ],
         }).compile();
         await moduleRef.init();
 

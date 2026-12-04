@@ -1,4 +1,5 @@
 import { ConfigModule } from '@nestjs/config';
+import { BullModule } from '@nestjs/bullmq';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { OrdersService } from '../src/modules/orders/orders.service.js';
@@ -23,7 +24,13 @@ describe('OrdersService.create validation', () => {
         }
 
         moduleRef = await Test.createTestingModule({
-            imports: [ConfigModule.forRoot({ isGlobal: true, load: [databaseConfig] }), PrismaModule, OrdersModule],
+            imports: [
+                ConfigModule.forRoot({ isGlobal: true, load: [databaseConfig] }),
+                // OrdersModule has a queue worker, it needs Redis
+                BullModule.forRoot({ connection: { url: process.env['REDIS_URL'] } }),
+                PrismaModule,
+                OrdersModule,
+            ],
         }).compile();
 
         await moduleRef.init();
