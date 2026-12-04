@@ -274,4 +274,36 @@ export class OrdersService {
             return { status: 'paid' as const, order: paid };
         });
     }
+
+    async expire(orderId: string) {
+        await this.prismaService.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM orders WHERE id = ${orderId}::uuid FOR UPDATE`;
+
+            const order = await tx.order.findUnique({
+                where: { id: orderId },
+                include: { orderItems: true },
+            });
+
+            if (!order || order.status !== 'PENDING' || order.expiresAt > new Date()) {
+                return;
+            }
+
+            await tx.order.update({
+                where: { id: orderId },
+                data: {
+                    status: 'EXPIRED',
+                    events: { create: { type: OrderEventType.EXPIRED } },
+                },
+            });
+
+            await tx.screeningSeat.updateMany({
+                where: {
+                    id: { in: order.orderItems.map((item) => item.screeningSeatId) },
+                    status: 'HELD',
+                    heldUntil: { lte: new Date() },
+                },
+                data: { status: 'FREE', heldUntil: null },
+            });
+        });
+    }
 }
