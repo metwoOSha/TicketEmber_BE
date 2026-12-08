@@ -77,7 +77,7 @@ export class AdminOrdersService {
             take: EXPORT_LIMIT,
         });
 
-        const header = ['Code', 'Status', 'Email', 'Movie', 'Starts at', 'Hall', 'Seats', 'Total, UAH', 'Payment', 'Created at'];
+        const header = ['Code', 'Status', 'Email', 'Movie', 'Starts at', 'Hall', 'Seats', 'Total, USD', 'Payment', 'Created at'];
         const rows = orders
             .map(toAdminOrder)
             .map((order) => [

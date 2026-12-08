@@ -18,12 +18,12 @@ export class CreateScreeningDto {
     @IsDate()
     startsAt: Date;
 
-    @ApiProperty({ example: 15000, description: 'Price of a standard seat, in kopecks' })
+    @ApiProperty({ example: 1250, description: 'Price of a standard seat, in US cents' })
     @IsInt()
     @Min(1)
     standardPrice: number;
 
-    @ApiProperty({ example: 40000, description: 'Price of a premium seat or a sofa, in kopecks' })
+    @ApiProperty({ example: 1800, description: 'Price of a premium seat or a sofa, in US cents' })
     @IsInt()
     @Min(1)
     premiumPrice: number;

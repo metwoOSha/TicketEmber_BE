@@ -7,12 +7,12 @@ const DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export class ShowtimePricesDto {
-    @ApiProperty({ example: 800, description: 'Standard seat, in kopecks' })
+    @ApiProperty({ example: 800, description: 'Standard seat, in US cents' })
     @IsInt()
     @Min(1)
     standardCents: number;
 
-    @ApiProperty({ example: 1200, description: 'Premium seat or sofa, in kopecks' })
+    @ApiProperty({ example: 1200, description: 'Premium seat or sofa, in US cents' })
     @IsInt()
     @Min(1)
     premiumCents: number;
