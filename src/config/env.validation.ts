@@ -1,5 +1,5 @@
 import { plainToInstance } from 'class-transformer';
-import { IsEnum, IsInt, IsNotEmpty, IsString, Max, Min, validateSync } from 'class-validator';
+import { IsEnum, IsInt, IsNotEmpty, IsString, IsUrl, Matches, Max, Min, validateSync } from 'class-validator';
 
 export enum NodeEnv {
     Development = 'development',
@@ -27,6 +27,22 @@ export class EnvironmentVariables {
     @IsString()
     @IsNotEmpty()
     TMDB_ACCESS_TOKEN: string;
+
+    /** The site: FakePay sends the buyer back here after paying */
+    @IsUrl({ require_tld: false })
+    FRONTEND_URL: string;
+
+    @IsUrl({ require_tld: false })
+    FAKEPAY_API_URL: string;
+
+    /** From the FakePay dashboard; the prefix catches the two keys swapped */
+    @IsString()
+    @Matches(/^sk_test_/, { message: 'FAKEPAY_SECRET_KEY must start with sk_test_' })
+    FAKEPAY_SECRET_KEY: string;
+
+    @IsString()
+    @Matches(/^whsec_/, { message: 'FAKEPAY_WEBHOOK_SECRET must start with whsec_' })
+    FAKEPAY_WEBHOOK_SECRET: string;
 }
 
 export function validateEnv(config: Record<string, unknown>): EnvironmentVariables {

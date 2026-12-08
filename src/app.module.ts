@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { appConfig, databaseConfig, redisConfig, validateEnv } from './config/index.js';
+import { appConfig, databaseConfig, fakepayConfig, redisConfig, validateEnv } from './config/index.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { HallsModule } from './modules/halls/halls.module.js';
 import { MoviesModule } from './modules/movies/movies.module.js';
@@ -17,7 +17,7 @@ import { BullModule } from '@nestjs/bullmq';
         ConfigModule.forRoot({
             isGlobal: true,
             validate: validateEnv,
-            load: [appConfig, databaseConfig, redisConfig],
+            load: [appConfig, databaseConfig, redisConfig, fakepayConfig],
         }),
         BullModule.forRootAsync({
             inject: [ConfigService],
