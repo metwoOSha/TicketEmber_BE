@@ -5,7 +5,6 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { CreateOrderDto } from './dto/create-order.dto.js';
-import { PayOrderDto } from './dto/pay-order.dto.js';
 
 @ApiTags('orders')
 @Controller('orders')
@@ -57,8 +56,8 @@ export class OrdersController {
     @HttpCode(HttpStatus.OK)
     @UseGuards(JwtAuthGuard)
     @ApiBearerAuth()
-    @ApiOperation({ summary: 'Pay a pending order (fake payment)' })
-    pay(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: PayOrderDto) {
-        return this.ordersService.pay(user.id, id, dto);
+    @ApiOperation({ summary: 'Start paying: returns the FakePay checkout link' })
+    pay(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+        return this.ordersService.pay(user.id, id);
     }
 }
