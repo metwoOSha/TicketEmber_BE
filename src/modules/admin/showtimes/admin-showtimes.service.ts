@@ -5,6 +5,7 @@ import { addDays, cinemaClock, cinemaDate, cinemaDayRange, cinemaTime } from '..
 import { seatId } from '../../../common/utils/hall-layout.js';
 import { formatFromLabel, formatLabel } from '../../../common/utils/screening-format.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
+import { OrdersService } from '../../orders/orders.service.js';
 import { createScreeningSeats } from '../../screenings/screening-seats.js';
 import { ADMIN_ORDER_INCLUDE, toAdminOrder } from '../orders/admin-orders.mapper.js';
 import { cancelOrders } from '../orders/cancel-orders.js';
@@ -22,7 +23,10 @@ export type AdminShowtime = Awaited<ReturnType<AdminShowtimesService['present']>
 
 @Injectable()
 export class AdminShowtimesService {
-    constructor(private readonly prismaService: PrismaService) {}
+    constructor(
+        private readonly prismaService: PrismaService,
+        private readonly ordersService: OrdersService
+    ) {}
 
     async findByDate(date: string) {
         const { from, to } = cinemaDayRange(date);
@@ -158,7 +162,7 @@ export class AdminShowtimesService {
             throw new ConflictException('Showtime is already over');
         }
 
-        const cancelledOrders = await this.prismaService.$transaction(async (tx) => {
+        const { orderIds, cancelledOrders } = await this.prismaService.$transaction(async (tx) => {
             const updated = await tx.screening.updateMany({
                 where: { id, status: ScreeningStatus.ACTIVE },
                 data: { status: ScreeningStatus.CANCELLED },
@@ -173,12 +177,12 @@ export class AdminShowtimesService {
                 select: { id: true },
             });
 
-            return await cancelOrders(
-                tx,
-                orders.map((order) => order.id),
-                actorId
-            );
+            const ids = orders.map((order) => order.id);
+
+            return { orderIds: ids, cancelledOrders: await cancelOrders(tx, ids, actorId) };
         });
+
+        await this.ordersService.closePayments(orderIds);
 
         return { ...(await this.findOne(id)), cancelledOrders };
     }
