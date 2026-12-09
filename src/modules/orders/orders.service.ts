@@ -148,7 +148,10 @@ export class OrdersService implements OnApplicationBootstrap {
     async findOne(userId: string, orderId: string) {
         const order = await this.prismaService.order.findFirst({
             where: { id: orderId, userId },
-            include: { orderItems: true },
+            include: {
+                orderItems: true,
+                tickets: { select: { code: true, screeningSeatId: true, usedAt: true } },
+            },
         });
 
         if (!order) {
