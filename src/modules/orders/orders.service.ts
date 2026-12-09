@@ -195,22 +195,26 @@ export class OrdersService implements OnApplicationBootstrap {
             });
         });
 
-        await this.expirePayments(orderId);
+        await this.closePayments([orderId]);
 
         return cancelled;
     }
 
-    private async expirePayments(orderId: string) {
+    async closePayments(orderIds: string[]) {
         const payments = await this.prismaService.payment.findMany({
-            where: { orderId, provider: 'FAKE', status: 'PENDING' },
+            where: { orderId: { in: orderIds }, provider: 'FAKE', status: { in: ['PENDING', 'REFUNDED'] } },
         });
 
         for (const payment of payments) {
             try {
-                await this.fakepayService.expirePayment(payment.providerPaymentId);
-                await this.prismaService.payment.update({ where: { id: payment.id }, data: { status: 'FAILED' } });
+                if (payment.status === 'PENDING') {
+                    await this.fakepayService.expirePayment(payment.providerPaymentId);
+                    await this.prismaService.payment.update({ where: { id: payment.id }, data: { status: 'FAILED' } });
+                } else {
+                    await this.fakepayService.refundPayment(payment.providerPaymentId);
+                }
             } catch (error) {
-                this.logger.warn(`Could not expire FakePay payment ${payment.providerPaymentId}: ${String(error)}`);
+                this.logger.warn(`Could not close FakePay payment ${payment.providerPaymentId}: ${String(error)}`);
             }
         }
     }

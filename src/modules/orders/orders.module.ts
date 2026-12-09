@@ -10,5 +10,6 @@ import { FakePayWebhookController } from './fakepay-webhook.controller.js';
     imports: [BullModule.registerQueue({ name: 'orders' }), PaymentsModule],
     providers: [OrdersService, OrdersProcessor],
     controllers: [OrdersController, FakePayWebhookController],
+    exports: [OrdersService],
 })
 export class OrdersModule {}
