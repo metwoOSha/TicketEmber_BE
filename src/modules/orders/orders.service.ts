@@ -8,6 +8,7 @@ import { ticketCode } from '../../common/utils/ticket-code.js';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { FakepayService } from '../payments/fakepay.service.js';
+import { cancelOrders } from '../admin/orders/cancel-orders.js';
 
 const HOLD_MINUTES = 15;
 const CODE_ATTEMPTS = 3;
@@ -337,5 +338,29 @@ export class OrdersService implements OnApplicationBootstrap {
         if (late) {
             await this.fakepayService.refundPayment(providerPaymentId);
         }
+    }
+
+    async markRefunded(providerPaymentId: string) {
+        await this.prismaService.$transaction(async (tx) => {
+            const payment = await tx.payment.findUnique({
+                where: { provider_providerPaymentId: { provider: 'FAKE', providerPaymentId } },
+            });
+
+            if (!payment || payment.status === 'REFUNDED') {
+                return;
+            }
+
+            await tx.$queryRaw`SELECT id FROM orders WHERE id = ${payment.orderId}::uuid FOR UPDATE`;
+
+            const order = await tx.order.findUniqueOrThrow({ where: { id: payment.orderId } });
+
+            if (order.status === 'PAID') {
+                await cancelOrders(tx, [order.id], null);
+                return;
+            }
+
+            await tx.payment.update({ where: { id: payment.id }, data: { status: 'REFUNDED' } });
+            await tx.orderEvent.create({ data: { orderId: order.id, type: OrderEventType.REFUNDED } });
+        });
     }
 }
