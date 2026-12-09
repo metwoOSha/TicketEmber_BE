@@ -5,14 +5,12 @@ import { type FakePayConfig, fakepayConfig } from '../../config/index.js';
 import { verifyFakePaySignature } from '../payments/fakepay-signature.js';
 import { OrdersService } from './orders.service.js';
 
-/** What FakePay sends; only the fields Ticketember reads */
 type FakePayEvent = {
     id: string;
     type: 'payment.succeeded' | 'payment.refunded' | 'payment.expired' | 'webhook.test';
     data: { payment?: { id: string } };
 };
 
-/** FakePay tells us here that a payment went through. No login: the signature proves it is FakePay */
 @ApiExcludeController()
 @Controller('payments/fakepay')
 export class FakePayWebhookController {

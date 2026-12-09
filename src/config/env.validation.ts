@@ -28,14 +28,12 @@ export class EnvironmentVariables {
     @IsNotEmpty()
     TMDB_ACCESS_TOKEN: string;
 
-    /** The site: FakePay sends the buyer back here after paying */
     @IsUrl({ require_tld: false })
     FRONTEND_URL: string;
 
     @IsUrl({ require_tld: false })
     FAKEPAY_API_URL: string;
 
-    /** From the FakePay dashboard; the prefix catches the two keys swapped */
     @IsString()
     @Matches(/^sk_test_/, { message: 'FAKEPAY_SECRET_KEY must start with sk_test_' })
     FAKEPAY_SECRET_KEY: string;

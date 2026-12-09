@@ -1,9 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
-/** A webhook older than this is refused: someone may be sending an old one again */
 const TOLERANCE_SECONDS = 300;
 
-/** True when FakePay signed this exact body with our webhook secret, less than 5 minutes ago */
 export function verifyFakePaySignature(secret: string, rawBody: string, header: string | undefined): boolean {
     if (!header) return false;
 
