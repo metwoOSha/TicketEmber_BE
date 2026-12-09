@@ -274,7 +274,7 @@ export class OrdersService implements OnApplicationBootstrap {
     }
 
     async markPaid(providerPaymentId: string) {
-        return this.prismaService.$transaction(async (tx) => {
+        const { late } = await this.prismaService.$transaction(async (tx) => {
             const payment = await tx.payment.findUnique({
                 where: { provider_providerPaymentId: { provider: 'FAKE', providerPaymentId } },
             });
@@ -290,22 +290,33 @@ export class OrdersService implements OnApplicationBootstrap {
                 include: { orderItems: true },
             });
 
-            if (order.status === 'PAID') {
-                return order;
+            if (order.status === 'PAID' || payment.status === 'REFUNDED') {
+                return { late: false };
             }
+
+            await tx.payment.update({ where: { id: payment.id }, data: { status: 'SUCCEEDED' } });
 
             const seatIds = order.orderItems.map((item) => item.screeningSeatId);
 
+            const ours =
+                order.status === 'PENDING'
+                    ? await tx.screeningSeat.count({
+                          where: { id: { in: seatIds }, status: 'HELD', heldUntil: order.expiresAt },
+                      })
+                    : 0;
+
+            if (ours !== seatIds.length) {
+                return { late: true };
+            }
+
             const sold = await tx.screeningSeat.updateMany({
-                where: { id: { in: seatIds }, status: 'HELD' },
+                where: { id: { in: seatIds }, status: 'HELD', heldUntil: order.expiresAt },
                 data: { status: 'SOLD', heldUntil: null },
             });
 
             if (sold.count !== seatIds.length) {
-                throw new ConflictException('Some seats are no longer held for this order');
+                throw new ConflictException('Some seats were taken while paying');
             }
-
-            await tx.payment.update({ where: { id: payment.id }, data: { status: 'SUCCEEDED' } });
 
             await tx.ticket.createMany({
                 data: order.orderItems.map((item, index) => ({
@@ -315,11 +326,16 @@ export class OrdersService implements OnApplicationBootstrap {
                 })),
             });
 
-            return tx.order.update({
+            await tx.order.update({
                 where: { id: order.id },
                 data: { status: 'PAID', events: { create: { type: OrderEventType.PAID } } },
-                include: { orderItems: true },
             });
+
+            return { late: false };
         });
+
+        if (late) {
+            await this.fakepayService.refundPayment(providerPaymentId);
+        }
     }
 }
