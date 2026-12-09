@@ -59,4 +59,8 @@ export class FakepayService {
     expirePayment(paymentId: string) {
         return this.request<FakePayPayment>(`/v1/payments/${paymentId}/expire`);
     }
+
+    refundPayment(paymentId: string) {
+        return this.request<FakePayPayment>(`/v1/payments/${paymentId}/refund`);
+    }
 }
