@@ -2,6 +2,7 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import type { Prisma } from '../../../generated/prisma/client.js';
 import { OrderStatus } from '../../../generated/prisma/enums.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
+import { OrdersService } from '../../orders/orders.service.js';
 import { ADMIN_ORDER_INCLUDE, toAdminOrder } from './admin-orders.mapper.js';
 import { cancelOrders } from './cancel-orders.js';
 import { ORDER_FILTERS, type FindOrdersQueryDto, type OrderFilterStatus } from './dto/find-orders-query.dto.js';
@@ -11,7 +12,10 @@ const EXPORT_LIMIT = 10_000;
 
 @Injectable()
 export class AdminOrdersService {
-    constructor(private readonly prismaService: PrismaService) {}
+    constructor(
+        private readonly prismaService: PrismaService,
+        private readonly ordersService: OrdersService
+    ) {}
 
     async findPage(query: FindOrdersQueryDto) {
         const search = this.searchWhere(query.q);
@@ -65,6 +69,8 @@ export class AdminOrdersService {
         if (cancelled === 0) {
             throw new ConflictException('Only pending or paid orders can be cancelled');
         }
+
+        await this.ordersService.closePayments([id]);
 
         return await this.findOne(id);
     }
