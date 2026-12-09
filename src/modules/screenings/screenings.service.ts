@@ -1,5 +1,7 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { ScreeningSeatStatus, ScreeningStatus, SeatType } from '../../generated/prisma/client.js';
+import { seatId } from '../../common/utils/hall-layout.js';
+import { formatLabel } from '../../common/utils/screening-format.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { CreateScreeningDto } from './dto/create-screening.dto.js';
 import { FindScreeningsQueryDto } from './dto/find-screenings-query.dto.js';
@@ -75,7 +77,13 @@ export class ScreeningsService {
     }
 
     async findSeats(id: number) {
-        const screening = await this.prismaService.screening.findUnique({ where: { id } });
+        const screening = await this.prismaService.screening.findUnique({
+            where: { id },
+            include: {
+                movie: { select: { id: true, title: true } },
+                hall: { select: { name: true, rows: true, cols: true, aisles: true, sofaAisles: true } },
+            },
+        });
 
         if (!screening) {
             throw new NotFoundException(`Screening ${id} not found`);
@@ -89,12 +97,13 @@ export class ScreeningsService {
 
         const now = new Date();
 
-        return screeningSeats.map((screeningSeat) => {
+        const seats = screeningSeats.map((screeningSeat) => {
             const isHoldExpired =
                 screeningSeat.status === ScreeningSeatStatus.HELD && screeningSeat.heldUntil !== null && screeningSeat.heldUntil <= now;
 
             return {
                 id: screeningSeat.id,
+                label: seatId(screeningSeat.seat.row, screeningSeat.seat.number),
                 row: screeningSeat.seat.row,
                 number: screeningSeat.seat.number,
                 type: screeningSeat.seat.type,
@@ -103,6 +112,18 @@ export class ScreeningsService {
                 span: screeningSeat.seat.type === SeatType.SOFA ? 3 : 1,
             };
         });
+
+        return {
+            id: screening.id,
+            startsAt: screening.startsAt,
+            format: formatLabel(screening.format),
+            language: screening.language,
+            movie: screening.movie,
+            hall: screening.hall,
+            standardPrice: screening.standardPrice,
+            premiumPrice: screening.premiumPrice,
+            seats,
+        };
     }
 
     async findOne(id: number) {
