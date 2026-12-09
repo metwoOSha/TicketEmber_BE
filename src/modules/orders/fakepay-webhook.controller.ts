@@ -34,6 +34,10 @@ export class FakePayWebhookController {
             await this.ordersService.markPaid(event.data.payment.id);
         }
 
+        if (event.type === 'payment.refunded' && event.data.payment) {
+            await this.ordersService.markRefunded(event.data.payment.id);
+        }
+
         return { received: true };
     }
 }
