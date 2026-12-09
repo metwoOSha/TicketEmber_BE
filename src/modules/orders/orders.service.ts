@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException, OnApplicationBootstrap } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnApplicationBootstrap } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { CreateOrderDto } from './dto/create-order.dto.js';
 import { generateOrderCode } from '../../common/utils/order-code.js';
@@ -20,6 +20,8 @@ export class OrdersService implements OnApplicationBootstrap {
         @InjectQueue('orders') private readonly ordersQueue: Queue,
         private readonly fakepayService: FakepayService
     ) {}
+
+    private readonly logger = new Logger(OrdersService.name);
 
     async onApplicationBootstrap() {
         if (process.env['NODE_ENV'] === 'test') {
@@ -157,7 +159,7 @@ export class OrdersService implements OnApplicationBootstrap {
     }
 
     async cancel(userId: string, orderId: string) {
-        return this.prismaService.$transaction(async (tx) => {
+        const cancelled = await this.prismaService.$transaction(async (tx) => {
             const order = await tx.order.findFirst({
                 where: { id: orderId, userId },
                 include: { orderItems: true },
@@ -192,6 +194,25 @@ export class OrdersService implements OnApplicationBootstrap {
                 include: { orderItems: true },
             });
         });
+
+        await this.expirePayments(orderId);
+
+        return cancelled;
+    }
+
+    private async expirePayments(orderId: string) {
+        const payments = await this.prismaService.payment.findMany({
+            where: { orderId, provider: 'FAKE', status: 'PENDING' },
+        });
+
+        for (const payment of payments) {
+            try {
+                await this.fakepayService.expirePayment(payment.providerPaymentId);
+                await this.prismaService.payment.update({ where: { id: payment.id }, data: { status: 'FAILED' } });
+            } catch (error) {
+                this.logger.warn(`Could not expire FakePay payment ${payment.providerPaymentId}: ${String(error)}`);
+            }
+        }
     }
 
     async pay(userId: string, orderId: string) {
