@@ -5,7 +5,7 @@ import { AppModule } from './app.module.js';
 import { AppConfig, setupSwagger } from './config/index.js';
 
 async function bootstrap() {
-    const app = await NestFactory.create(AppModule);
+    const app = await NestFactory.create(AppModule, { rawBody: true });
 
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     setupSwagger(app);
