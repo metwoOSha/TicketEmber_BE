@@ -54,6 +54,15 @@ export class MoviesService {
         });
     }
 
+    async findUpcoming() {
+        const movies = await this.prismaService.movie.findMany({
+            where: { status: MovieStatus.SOON },
+            orderBy: [{ opensAt: { sort: 'asc', nulls: 'last' } }, { title: 'asc' }],
+        });
+
+        return movies.map((movie) => ({ ...toMovie(movie), opensAt: movie.opensAt, releaseDate: movie.releaseDate }));
+    }
+
     async findShowing(date: string) {
         const { from, to } = cinemaDayRange(date);
         const dayScreenings = {
