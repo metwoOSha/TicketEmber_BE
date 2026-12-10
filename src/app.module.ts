@@ -11,6 +11,7 @@ import { RedisModule } from './redis/redis.module.js';
 import { OrdersModule } from './modules/orders/orders.module.js';
 import { AdminModule } from './modules/admin/admin.module.js';
 import { BullModule } from '@nestjs/bullmq';
+import { PingModule } from './modules/ping/ping.module.js';
 
 @Module({
     imports: [
@@ -34,6 +35,7 @@ import { BullModule } from '@nestjs/bullmq';
         RedisModule,
         OrdersModule,
         AdminModule,
+        PingModule,
     ],
 })
 export class AppModule {}
