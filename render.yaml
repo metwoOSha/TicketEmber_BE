@@ -1,0 +1,33 @@
+services:
+    - type: web
+      name: ticketember-api
+      runtime: node
+      plan: free
+      region: frankfurt
+      branch: main
+      buildCommand: npm ci --include=dev && npm run build
+      startCommand: npx prisma migrate deploy && npm run start:prod
+      healthCheckPath: /ping
+      envVars:
+          - key: NODE_ENV
+            value: production
+          - key: NODE_VERSION
+            value: '22'
+          - key: DISABLE_ERD
+            value: 'true'
+          - key: DATABASE_URL
+            sync: false
+          - key: REDIS_URL
+            sync: false
+          - key: TMDB_ACCESS_TOKEN
+            sync: false
+          - key: JWT_ACCESS_SECRET
+            generateValue: true
+          - key: FAKEPAY_API_URL
+            value: https://fakepay-api.onrender.com
+          - key: FAKEPAY_SECRET_KEY
+            sync: false
+          - key: FAKEPAY_WEBHOOK_SECRET
+            sync: false
+          - key: FRONTEND_URL
+            sync: false
