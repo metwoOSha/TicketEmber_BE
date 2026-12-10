@@ -1,8 +1,11 @@
 import { Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
-import { MovieStatus } from '../../generated/prisma/enums.js';
+import { MovieStatus, ScreeningStatus } from '../../generated/prisma/enums.js';
 import { tintFor } from '../../common/utils/tint.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { TmdbService } from './tmdb.service.js';
+import { cinemaDayRange } from '../../common/utils/cinema-time.js';
+import type { Prisma } from '../../generated/prisma/client.js';
+import { SESSION_INCLUDE, toMovie, toSession } from './movie.mapper.js';
 
 @Injectable()
 export class MoviesService {
@@ -46,6 +49,29 @@ export class MoviesService {
             where: { status: { not: MovieStatus.ARCHIVED } },
             orderBy: { createdAt: 'desc' },
         });
+    }
+
+    async findShowing(date: string) {
+        const { from, to } = cinemaDayRange(date);
+        const dayScreenings = {
+            status: ScreeningStatus.ACTIVE,
+            startsAt: { gte: from, lt: to },
+        } satisfies Prisma.ScreeningWhereInput;
+
+        const movies = await this.prismaService.movie.findMany({
+            where: { screenings: { some: dayScreenings } },
+            include: {
+                screenings: { where: dayScreenings, include: SESSION_INCLUDE, orderBy: { startsAt: 'asc' } },
+            },
+            orderBy: { title: 'asc' },
+        });
+
+        const now = new Date();
+
+        return movies.map((movie) => ({
+            ...toMovie(movie),
+            sessions: movie.screenings.map((screening) => toSession(screening, now)),
+        }));
     }
 
     async findOne(id: number) {
