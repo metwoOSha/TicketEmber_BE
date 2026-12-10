@@ -38,7 +38,6 @@ export class FakepayService {
     }
 
     createPayment(order: Order, seats: number) {
-        const orderUrl = `${this.app.frontendUrl}/orders/${order.id}`;
 
         return this.request<FakePayPayment>(
             '/v1/payments',
@@ -48,8 +47,8 @@ export class FakepayService {
                 orderReference: order.code,
                 description: seats === 1 ? '1 ticket' : `${seats} tickets`,
                 expiresAt: order.expiresAt.toISOString(),
-                successUrl: `${orderUrl}?paid=1`,
-                cancelUrl: orderUrl,
+                successUrl: `${this.app.frontendUrl}/result/${order.id}?paid=1`,
+                cancelUrl: `${this.app.frontendUrl}/checkout/${order.id}`,
                 metadata: { orderId: order.id },
             },
             { 'Idempotency-Key': order.id }
