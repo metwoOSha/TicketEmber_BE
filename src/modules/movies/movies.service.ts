@@ -9,6 +9,8 @@ import { SESSION_INCLUDE, toMovie, toMovieDetails, toSession } from './movie.map
 
 const SESSION_DAYS = 14;
 const MORE_MOVIES = 8;
+const SEARCH_LIMIT = 20;
+const SEARCH_SESSIONS = 3;
 
 @Injectable()
 export class MoviesService {
@@ -61,6 +63,42 @@ export class MoviesService {
         });
 
         return movies.map((movie) => ({ ...toMovie(movie), opensAt: movie.opensAt, releaseDate: movie.releaseDate }));
+    }
+
+    async search(q: string) {
+        const movies = await this.prismaService.movie.findMany({
+            where: {
+                title: { contains: q, mode: 'insensitive' },
+                status: { in: [MovieStatus.NOW, MovieStatus.SOON] },
+            },
+            include: {
+                screenings: {
+                    where: { status: ScreeningStatus.ACTIVE, startsAt: { gt: new Date() } },
+                    select: { startsAt: true },
+                    orderBy: { startsAt: 'asc' },
+                    take: SEARCH_SESSIONS,
+                },
+            },
+            orderBy: { title: 'asc' },
+            take: SEARCH_LIMIT,
+        });
+
+        return {
+            nowShowing: movies
+                .filter((movie) => movie.status === MovieStatus.NOW)
+                .map((movie) => ({
+                    ...toMovie(movie),
+                    year: movie.releaseDate?.getUTCFullYear() ?? null,
+                    nextSessions: movie.screenings.map((screening) => screening.startsAt),
+                })),
+            comingSoon: movies
+                .filter((movie) => movie.status === MovieStatus.SOON)
+                .map((movie) => ({
+                    ...toMovie(movie),
+                    year: movie.releaseDate?.getUTCFullYear() ?? null,
+                    opensAt: movie.opensAt,
+                })),
+        };
     }
 
     async findShowing(date: string) {
