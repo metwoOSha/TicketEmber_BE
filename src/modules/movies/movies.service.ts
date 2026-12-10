@@ -7,6 +7,8 @@ import { cinemaDayRange } from '../../common/utils/cinema-time.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { SESSION_INCLUDE, toMovie, toMovieDetails, toSession } from './movie.mapper.js';
 
+const SESSION_DAYS = 14;
+
 @Injectable()
 export class MoviesService {
     constructor(
@@ -84,6 +86,23 @@ export class MoviesService {
         }
 
         return toMovieDetails(movie);
+    }
+
+    async findSessions(id: number) {
+        const now = new Date();
+
+        const screenings = await this.prismaService.screening.findMany({
+            where: {
+                movieId: id,
+                status: ScreeningStatus.ACTIVE,
+                endsAt: { gt: now },
+                startsAt: { lt: new Date(now.getTime() + SESSION_DAYS * 24 * 60 * 60 * 1000) },
+            },
+            include: SESSION_INCLUDE,
+            orderBy: { startsAt: 'asc' },
+        });
+
+        return screenings.map((screening) => toSession(screening, now));
     }
 
 }
