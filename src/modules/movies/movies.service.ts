@@ -5,7 +5,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { TmdbService } from './tmdb.service.js';
 import { cinemaDayRange } from '../../common/utils/cinema-time.js';
 import type { Prisma } from '../../generated/prisma/client.js';
-import { SESSION_INCLUDE, toMovie, toSession } from './movie.mapper.js';
+import { SESSION_INCLUDE, toMovie, toMovieDetails, toSession } from './movie.mapper.js';
 
 @Injectable()
 export class MoviesService {
@@ -83,6 +83,7 @@ export class MoviesService {
             throw new NotFoundException(`Movie ${id} not found`);
         }
 
-        return movie;
+        return toMovieDetails(movie);
     }
+
 }
