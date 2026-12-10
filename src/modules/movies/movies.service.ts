@@ -8,6 +8,7 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import { SESSION_INCLUDE, toMovie, toMovieDetails, toSession } from './movie.mapper.js';
 
 const SESSION_DAYS = 14;
+const MORE_MOVIES = 8;
 
 @Injectable()
 export class MoviesService {
@@ -105,4 +106,17 @@ export class MoviesService {
         return screenings.map((screening) => toSession(screening, now));
     }
 
+    async findMore(id: number) {
+        const movies = await this.prismaService.movie.findMany({
+            where: {
+                id: { not: id },
+                status: MovieStatus.NOW,
+                screenings: { some: { status: ScreeningStatus.ACTIVE, startsAt: { gt: new Date() } } },
+            },
+            orderBy: [{ rating: { sort: 'desc', nulls: 'last' } }, { title: 'asc' }],
+            take: MORE_MOVIES,
+        });
+
+        return movies.map(toMovie);
+    }
 }
