@@ -153,7 +153,7 @@ describe('OrdersService.create validation', () => {
 
         const { order } = await ordersService.findUnpaid(userId);
         expect(order?.id).toBe(created.id);
-        expect(order?.orderItems).toHaveLength(1);
+        expect(order?.seats).toHaveLength(1);
 
         await prisma.order.update({ where: { id: created.id }, data: { expiresAt: new Date(Date.now() - 1000) } });
 

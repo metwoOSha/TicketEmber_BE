@@ -142,7 +142,7 @@ describe('Admin showtimes', () => {
                 provider: 'FAKE',
                 providerPaymentId: `test-${paid.id}`,
                 status: 'SUCCEEDED',
-                amount: paid.totalAmount,
+                amount: paid.totalCents,
             },
         });
 

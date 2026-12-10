@@ -136,7 +136,7 @@ describe('Orders race condition', () => {
 
         const order = await ordersService.create(userId, { screeningId, screeningSeatIds: [seatId] });
 
-        expect(order.orderItems).toHaveLength(1);
+        expect(order.seats).toHaveLength(1);
 
         const seat = await prisma.screeningSeat.findUniqueOrThrow({ where: { id: seatId } });
         expect(seat.status).toBe('HELD');

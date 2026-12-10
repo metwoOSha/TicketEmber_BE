@@ -9,6 +9,7 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { FakepayService } from '../payments/fakepay.service.js';
 import { cancelOrders } from '../admin/orders/cancel-orders.js';
+import { ORDER_INCLUDE, toOrder } from './order.mapper.js';
 
 const HOLD_MINUTES = 15;
 const CODE_ATTEMPTS = 3;
@@ -46,7 +47,7 @@ export class OrdersService implements OnApplicationBootstrap {
                     { delay: HOLD_MINUTES * 60_000, jobId: `expire-${order.id}`, removeOnComplete: true }
                 );
 
-                return order;
+                return toOrder(order);
             } catch (error) {
                 if (isUniqueViolation(error) && attempt < CODE_ATTEMPTS) {
                     continue;
@@ -123,42 +124,41 @@ export class OrdersService implements OnApplicationBootstrap {
                         create: { type: OrderEventType.CREATED, actorId: userId },
                     },
                 },
-                include: { orderItems: true },
+                include: ORDER_INCLUDE,
             });
         });
     }
 
-    findAllByUser(userId: string) {
-        return this.prismaService.order.findMany({
+    async findAllByUser(userId: string) {
+        const orders = await this.prismaService.order.findMany({
             where: { userId },
             orderBy: { createdAt: 'desc' },
-            include: { orderItems: true },
+            include: ORDER_INCLUDE,
         });
+
+        return orders.map(toOrder);
     }
 
     async findUnpaid(userId: string) {
         const order = await this.prismaService.order.findFirst({
             where: { userId, status: 'PENDING', expiresAt: { gt: new Date() } },
-            include: { orderItems: true },
+            include: ORDER_INCLUDE,
         });
 
-        return { order };
+        return { order: order ? toOrder(order) : null };
     }
 
     async findOne(userId: string, orderId: string) {
         const order = await this.prismaService.order.findFirst({
             where: { id: orderId, userId },
-            include: {
-                orderItems: true,
-                tickets: { select: { code: true, screeningSeatId: true, usedAt: true } },
-            },
+            include: ORDER_INCLUDE,
         });
 
         if (!order) {
             throw new NotFoundException('Order not found');
         }
 
-        return order;
+        return toOrder(order);
     }
 
     async cancel(userId: string, orderId: string) {
@@ -194,13 +194,13 @@ export class OrdersService implements OnApplicationBootstrap {
 
             return tx.order.findUniqueOrThrow({
                 where: { id: orderId },
-                include: { orderItems: true },
+                include: ORDER_INCLUDE,
             });
         });
 
         await this.closePayments([orderId]);
 
-        return cancelled;
+        return toOrder(cancelled);
     }
 
     async closePayments(orderIds: string[]) {
