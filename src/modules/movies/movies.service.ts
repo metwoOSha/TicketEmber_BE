@@ -6,6 +6,7 @@ import { TmdbService } from './tmdb.service.js';
 import { cinemaDayRange } from '../../common/utils/cinema-time.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { SESSION_INCLUDE, toMovie, toMovieDetails, toSession } from './movie.mapper.js';
+import type { TmdbMovie } from './tmdb.types.js';
 
 const SESSION_DAYS = 14;
 const MORE_MOVIES = 8;
@@ -19,7 +20,7 @@ export class MoviesService {
         private readonly tmdbService: TmdbService
     ) {}
 
-    async importFromTmdb(tmdbId: number) {
+    async importFromTmdb(tmdbId: number, status: MovieStatus = MovieStatus.NOW, opensAt: Date | null = null) {
         const savedMovie = await this.prismaService.movie.findUnique({ where: { tmdbId } });
 
         if (savedMovie) return savedMovie;
@@ -33,19 +34,21 @@ export class MoviesService {
         return await this.prismaService.movie.create({
             data: {
                 tmdbId: tmdbMovie.id,
-                title: tmdbMovie.title,
-                overview: tmdbMovie.overview || null,
-                runtimeMinutes: tmdbMovie.runtime,
-                posterPath: tmdbMovie.poster_path,
-                releaseDate: tmdbMovie.release_date ? new Date(tmdbMovie.release_date) : null,
-                genres: tmdbMovie.genres.map((genre) => genre.name),
-                rating: tmdbMovie.vote_average,
-                originalLanguage: tmdbMovie.original_language.slice(0, 8),
-                ageRating: this.tmdbService.ageRating(tmdbMovie),
-                trailerKey: this.tmdbService.trailerKey(tmdbMovie),
+                ...this.fromTmdb(tmdbMovie, tmdbMovie.runtime),
                 tint: tintFor(tmdbMovie.id),
-                lastSyncedAt: new Date(),
+                status,
+                opensAt,
             },
+        });
+    }
+
+    async refreshFromTmdb(id: number, tmdbId: number) {
+        const tmdbMovie = await this.tmdbService.getMovie(tmdbId);
+        if (!tmdbMovie.runtime) return;
+
+        await this.prismaService.movie.update({
+            where: { id },
+            data: this.fromTmdb(tmdbMovie, tmdbMovie.runtime),
         });
     }
 
@@ -165,5 +168,21 @@ export class MoviesService {
         });
 
         return movies.map(toMovie);
+    }
+
+    private fromTmdb(tmdbMovie: TmdbMovie, runtime: number) {
+        return {
+            title: tmdbMovie.title,
+            overview: tmdbMovie.overview || null,
+            runtimeMinutes: runtime,
+            posterPath: tmdbMovie.poster_path,
+            releaseDate: tmdbMovie.release_date ? new Date(tmdbMovie.release_date) : null,
+            genres: tmdbMovie.genres.map((genre) => genre.name),
+            rating: tmdbMovie.vote_average,
+            originalLanguage: tmdbMovie.original_language.slice(0, 8),
+            ageRating: this.tmdbService.ageRating(tmdbMovie),
+            trailerKey: this.tmdbService.trailerKey(tmdbMovie),
+            lastSyncedAt: new Date(),
+        };
     }
 }
