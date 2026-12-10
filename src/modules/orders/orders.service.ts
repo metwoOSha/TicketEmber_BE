@@ -31,7 +31,7 @@ export class OrdersService implements OnApplicationBootstrap {
 
         await this.ordersQueue.upsertJobScheduler(
             'expire-overdue',
-            { every: 5 * 60_000 },
+            { every: 60 * 60_000 },
             { name: 'expire-overdue', opts: { removeOnComplete: true, removeOnFail: 100 } }
         );
     }
