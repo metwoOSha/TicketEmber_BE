@@ -35,8 +35,20 @@ export class MoviesController {
     }
 
     @Get(':id')
-    @ApiOperation({ summary: 'Get a movie by id' })
+    @ApiOperation({ summary: 'A movie page' })
     async findOne(@Param('id', ParseIntPipe) id: number) {
         return this.moviesService.findOne(id);
+    }
+
+    @Get(':id/sessions')
+    @ApiOperation({ summary: 'Showtimes of a movie for the next two weeks' })
+    async findSessions(@Param('id', ParseIntPipe) id: number) {
+        return this.moviesService.findSessions(id);
+    }
+
+    @Get(':id/more')
+    @ApiOperation({ summary: 'Other movies showing now' })
+    async findMore(@Param('id', ParseIntPipe) id: number) {
+        return this.moviesService.findMore(id);
     }
 }
