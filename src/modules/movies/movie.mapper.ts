@@ -21,6 +21,23 @@ export function toMovie(movie: Movie) {
     };
 }
 
+export function toMovieDetails(movie: Movie) {
+    return {
+        ...toMovie(movie),
+        status: movie.status.toLowerCase(),
+        opensAt: movie.opensAt,
+        year: movie.releaseDate?.getUTCFullYear() ?? null,
+        ageRating: movie.ageRating,
+        originalLanguage: movie.originalLanguage,
+        overview: movie.overview,
+        trailerKey: movie.trailerKey,
+        director: null,
+        backdropPath: null,
+        cast: [],
+        stills: [],
+    };
+}
+
 export function toSession(screening: SessionRow, now: Date) {
     const seatsFree = screening.seats.filter(
         (seat) =>
@@ -30,6 +47,7 @@ export function toSession(screening: SessionRow, now: Date) {
 
     return {
         id: screening.id,
+        movieId: screening.movieId,
         startsAt: screening.startsAt,
         endsAt: screening.endsAt,
         format: formatLabel(screening.format),
