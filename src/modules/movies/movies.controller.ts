@@ -28,6 +28,12 @@ export class MoviesController {
         return this.moviesService.findAll();
     }
 
+    @Get('upcoming')
+    @ApiOperation({ summary: 'Movies coming soon' })
+    async findUpcoming() {
+        return this.moviesService.findUpcoming();
+    }
+
     @Get('showing')
     @ApiOperation({ summary: 'Movies with their showtimes on one cinema day' })
     async findShowing(@Query() query: ShowingQueryDto) {
