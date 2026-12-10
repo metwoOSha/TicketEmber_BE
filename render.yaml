@@ -12,7 +12,7 @@ services:
           - key: NODE_ENV
             value: production
           - key: NODE_VERSION
-            value: '22'
+            value: '24'
           - key: DISABLE_ERD
             value: 'true'
           - key: DATABASE_URL
