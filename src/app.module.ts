@@ -12,6 +12,7 @@ import { OrdersModule } from './modules/orders/orders.module.js';
 import { AdminModule } from './modules/admin/admin.module.js';
 import { BullModule } from '@nestjs/bullmq';
 import { PingModule } from './modules/ping/ping.module.js';
+import { CatalogModule } from './modules/catalog/catalog.module.js';
 
 @Module({
     imports: [
@@ -36,6 +37,7 @@ import { PingModule } from './modules/ping/ping.module.js';
         OrdersModule,
         AdminModule,
         PingModule,
+        CatalogModule,
     ],
 })
 export class AppModule {}
