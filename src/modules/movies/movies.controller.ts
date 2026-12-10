@@ -7,6 +7,7 @@ import { RolesGuard } from '../../common/guards/roles.guard.js';
 import { Roles } from '../../common/decorators/roles.decorator.js';
 import { Role } from '../../generated/prisma/enums.js';
 import { ShowingQueryDto } from './dto/showing-query.dto.js';
+import { SearchQueryDto } from './dto/search-query.dto.js';
 
 @ApiTags('movies')
 @Controller('movies')
@@ -32,6 +33,12 @@ export class MoviesController {
     @ApiOperation({ summary: 'Movies coming soon' })
     async findUpcoming() {
         return this.moviesService.findUpcoming();
+    }
+
+    @Get('search')
+    @ApiOperation({ summary: 'Search movies showing now and coming soon by title' })
+    async search(@Query() query: SearchQueryDto) {
+        return this.moviesService.search(query.q);
     }
 
     @Get('showing')
