@@ -24,6 +24,11 @@ export class TmdbService {
         return response.results;
     }
 
+    async getList(list: 'now_playing' | 'upcoming'): Promise<TmdbSearchMovie[]> {
+        const response = await this.request<TmdbSearchResponse>(`/movie/${list}`, { region: 'US' }, `List ${list}`);
+        return response.results;
+    }
+
     async getDirector(tmdbId: number): Promise<string | null> {
         const credits = await this.request<TmdbCredits>(`/movie/${tmdbId}/credits`, {}, `Movie ${tmdbId}`);
         return credits.crew.find((member) => member.job === 'Director')?.name ?? null;

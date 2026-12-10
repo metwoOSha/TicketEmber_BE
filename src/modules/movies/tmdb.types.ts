@@ -18,6 +18,7 @@ export interface TmdbSearchMovie {
     id: number;
     title: string;
     release_date: string;
+    popularity: number;
 }
 
 export interface TmdbSearchResponse {
