@@ -1,5 +1,6 @@
 import type { Prisma } from '../../generated/prisma/client.js';
 import { seatId } from '../../common/utils/hall-layout.js';
+import { orderStatus } from '../admin/orders/admin-orders.mapper.js';
 
 export const ORDER_INCLUDE = {
     screening: {
@@ -24,7 +25,7 @@ export function toOrder(order: OrderRow) {
     return {
         id: order.id,
         code: order.code,
-        status: order.status.toLowerCase(),
+        status: orderStatus(order),
         screeningId: order.screeningId,
         startsAt: order.screening.startsAt,
         hall: order.screening.hall.name,
