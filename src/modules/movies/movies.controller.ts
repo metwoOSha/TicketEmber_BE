@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseIntPipe, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ImportMovieDto } from './dto/import-movie.dto.js';
 import { MoviesService } from './movies.service.js';
@@ -6,6 +6,7 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../../common/guards/roles.guard.js';
 import { Roles } from '../../common/decorators/roles.decorator.js';
 import { Role } from '../../generated/prisma/enums.js';
+import { ShowingQueryDto } from './dto/showing-query.dto.js';
 
 @ApiTags('movies')
 @Controller('movies')
@@ -25,6 +26,12 @@ export class MoviesController {
     @ApiOperation({ summary: 'List all movies' })
     async findAll() {
         return this.moviesService.findAll();
+    }
+
+    @Get('showing')
+    @ApiOperation({ summary: 'Movies with their showtimes on one cinema day' })
+    async findShowing(@Query() query: ShowingQueryDto) {
+        return this.moviesService.findShowing(query.date);
     }
 
     @Get(':id')
