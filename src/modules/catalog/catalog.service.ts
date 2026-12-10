@@ -1,10 +1,12 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { InjectQueue } from '@nestjs/bullmq';
+import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
+import { Queue } from 'bullmq';
 import { MovieStatus, ScreeningSeatStatus, ScreeningStatus } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { MoviesService } from '../movies/movies.service.js';
 import { TmdbService } from '../movies/tmdb.service.js';
 import type { TmdbSearchMovie } from '../movies/tmdb.types.js';
-import { addDays, cinemaDate, cinemaDayRange } from '../../common/utils/cinema-time.js';
+import { addDays, CINEMA_TIME_ZONE, cinemaDate, cinemaDayRange } from '../../common/utils/cinema-time.js';
 import { createScreeningSeats } from '../screenings/screening-seats.js';
 import { FORMAT_PRICES, scheduleDay, type PlannedShowtime } from './schedule-day.js';
 
@@ -15,14 +17,38 @@ const SCHEDULE_DAYS = 7;
 const mostPopular = (movies: TmdbSearchMovie[], count: number) => [...movies].sort((a, b) => b.popularity - a.popularity).slice(0, count);
 
 @Injectable()
-export class CatalogService {
+export class CatalogService implements OnApplicationBootstrap {
     private readonly logger = new Logger(CatalogService.name);
 
     constructor(
         private readonly prismaService: PrismaService,
         private readonly moviesService: MoviesService,
-        private readonly tmdbService: TmdbService
+        private readonly tmdbService: TmdbService,
+        @InjectQueue('catalog') private readonly catalogQueue: Queue
     ) {}
+
+    async onApplicationBootstrap() {
+        if (process.env['NODE_ENV'] === 'test') {
+            return;
+        }
+
+        const opts = { removeOnComplete: true, removeOnFail: 50 };
+
+        await this.catalogQueue.upsertJobScheduler(
+            'sync-movies',
+            { pattern: '0 4 * * 1', tz: CINEMA_TIME_ZONE },
+            { name: 'sync-movies', opts }
+        );
+        await this.catalogQueue.upsertJobScheduler(
+            'fill-schedule',
+            { pattern: '30 4 * * *', tz: CINEMA_TIME_ZONE },
+            { name: 'fill-schedule', opts }
+        );
+
+        if ((await this.prismaService.movie.count()) === 0) {
+            await this.catalogQueue.add('sync-movies', {}, { jobId: 'first-sync', ...opts });
+        }
+    }
 
     async syncMovies() {
         const [nowPlaying, upcoming] = await Promise.all([this.tmdbService.getList('now_playing'), this.tmdbService.getList('upcoming')]);
