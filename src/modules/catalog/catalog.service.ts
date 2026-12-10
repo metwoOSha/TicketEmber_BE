@@ -4,9 +4,13 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { MoviesService } from '../movies/movies.service.js';
 import { TmdbService } from '../movies/tmdb.service.js';
 import type { TmdbSearchMovie } from '../movies/tmdb.types.js';
+import { addDays, cinemaDate, cinemaDayRange } from '../../common/utils/cinema-time.js';
+import { createScreeningSeats } from '../screenings/screening-seats.js';
+import { FORMAT_PRICES, scheduleDay, type PlannedShowtime } from './schedule-day.js';
 
 const NOW_SHOWING = 8;
 const COMING_SOON = 6;
+const SCHEDULE_DAYS = 7;
 
 const mostPopular = (movies: TmdbSearchMovie[], count: number) => [...movies].sort((a, b) => b.popularity - a.popularity).slice(0, count);
 
@@ -34,6 +38,40 @@ export class CatalogService {
         }
 
         await this.archiveGone(nowPlaying.map((movie) => movie.id));
+    }
+
+    async fillSchedule() {
+        await this.openReleased();
+
+        const now = new Date();
+        const today = cinemaDate(now);
+        const [halls, movies] = await Promise.all([
+            this.prismaService.hall.findMany({ select: { id: true, formats: true }, orderBy: { id: 'asc' } }),
+            this.prismaService.movie.findMany({
+                where: { status: MovieStatus.NOW },
+                select: { id: true, runtimeMinutes: true },
+                orderBy: { id: 'asc' },
+            }),
+        ]);
+
+        for (let index = 0; index < SCHEDULE_DAYS; index++) {
+            const day = addDays(today, index);
+            const { from, to } = cinemaDayRange(day);
+
+            const busy = await this.prismaService.screening.findMany({
+                where: { startsAt: { gte: from, lt: to } },
+                select: { hallId: true },
+                distinct: ['hallId'],
+            });
+            const busyHalls = new Set(busy.map((screening) => screening.hallId));
+            const freeHalls = halls.filter((hall) => !busyHalls.has(hall.id));
+
+            const planned = scheduleDay(day, freeHalls, movies, index).filter((showtime) => showtime.startsAt > now);
+
+            for (const showtime of planned) {
+                await this.createShowtime(showtime);
+            }
+        }
     }
 
     private async refreshSaved() {
@@ -74,6 +112,25 @@ export class CatalogService {
                 },
             },
             data: { status: MovieStatus.ARCHIVED },
+        });
+    }
+
+    private async openReleased() {
+        await this.prismaService.movie.updateMany({
+            where: { status: MovieStatus.SOON, opensAt: { lte: new Date() } },
+            data: { status: MovieStatus.NOW },
+        });
+    }
+
+    private async createShowtime(showtime: PlannedShowtime) {
+        const prices = {
+            standardPrice: FORMAT_PRICES[showtime.format].standard,
+            premiumPrice: FORMAT_PRICES[showtime.format].premium,
+        };
+
+        await this.prismaService.$transaction(async (tx) => {
+            const screening = await tx.screening.create({ data: { ...showtime, ...prices } });
+            await createScreeningSeats(tx, screening.id, showtime.hallId, prices);
         });
     }
 }
