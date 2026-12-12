@@ -106,9 +106,10 @@ export class MoviesService {
 
     async findShowing(date: string) {
         const { from, to } = cinemaDayRange(date);
+        const now = new Date();
         const dayScreenings = {
             status: ScreeningStatus.ACTIVE,
-            startsAt: { gte: from, lt: to },
+            startsAt: { gte: from > now ? from : now, lt: to },
         } satisfies Prisma.ScreeningWhereInput;
 
         const movies = await this.prismaService.movie.findMany({
@@ -118,8 +119,6 @@ export class MoviesService {
             },
             orderBy: { title: 'asc' },
         });
-
-        const now = new Date();
 
         return movies.map((movie) => ({
             ...toMovie(movie),

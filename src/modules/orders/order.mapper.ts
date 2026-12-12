@@ -6,6 +6,7 @@ export const ORDER_INCLUDE = {
     screening: {
         select: {
             startsAt: true,
+            endsAt: true,
             hall: { select: { name: true } },
             movie: { select: { id: true, title: true, tint: true } },
         },
@@ -28,6 +29,7 @@ export function toOrder(order: OrderRow) {
         status: orderStatus(order),
         screeningId: order.screeningId,
         startsAt: order.screening.startsAt,
+        endsAt: order.screening.endsAt,
         hall: order.screening.hall.name,
         movie: order.screening.movie,
         seats: [...labels.values()],
