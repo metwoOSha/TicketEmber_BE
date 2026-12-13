@@ -1,7 +1,8 @@
 import { BadRequestException, UnauthorizedException } from '@nestjs/common';
+import { BullModule } from '@nestjs/bullmq';
 import { ConfigModule } from '@nestjs/config';
 import { Test, type TestingModule } from '@nestjs/testing';
-import { databaseConfig } from '../src/config/index.js';
+import { appConfig, databaseConfig } from '../src/config/index.js';
 import { AuthModule } from '../src/modules/auth/auth.module.js';
 import { AuthService } from '../src/modules/auth/auth.service.js';
 import { PrismaModule } from '../src/prisma/prisma.module.js';
@@ -25,7 +26,13 @@ describe('Auth: change password', () => {
         }
 
         moduleRef = await Test.createTestingModule({
-            imports: [ConfigModule.forRoot({ isGlobal: true, load: [databaseConfig] }), PrismaModule, RedisModule, AuthModule],
+            imports: [
+                ConfigModule.forRoot({ isGlobal: true, load: [databaseConfig, appConfig] }),
+                BullModule.forRoot({ connection: { url: process.env['REDIS_URL'] } }),
+                PrismaModule,
+                RedisModule,
+                AuthModule,
+            ],
         }).compile();
         await moduleRef.init();
 
