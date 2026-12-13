@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { UsersService } from '../users/users.service.js';
 import { RegisterDto } from './dto/register.dto.js';
 import * as argon2 from 'argon2';
@@ -8,15 +8,22 @@ import { RedisService } from '../../redis/redis.service.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { Role } from '../../generated/prisma/enums.js';
 import { ChangePasswordDto } from './dto/change-password.dto.js';
+import { ResetPasswordDto } from './dto/reset-password.dto.js';
+import { MailQueue } from '../mail/mail.queue.js';
+import { type AppConfig, appConfig } from '../../config/index.js';
+import { resetPasswordEmail } from './reset-email.js';
 
 const REFRESH_TTL_SECONDS = 7 * 24 * 60 * 60;
+const RESET_TTL_SECONDS = 30 * 60;
 
 @Injectable()
 export class AuthService {
     constructor(
         private readonly usersService: UsersService,
         private readonly jwtService: JwtService,
-        private readonly redis: RedisService
+        private readonly redis: RedisService,
+        private readonly mailQueue: MailQueue,
+        @Inject(appConfig.KEY) private readonly app: AppConfig
     ) {}
 
     async register(dto: RegisterDto) {
@@ -96,6 +103,43 @@ export class AuthService {
         await this.revokeAllRefreshTokens(user.id);
 
         return this.issueTokens(user);
+    }
+
+    async forgotPassword(email: string) {
+        const user = await this.usersService.findByEmail(email);
+
+        if (!user) return;
+
+        const token = randomBytes(32).toString('hex');
+        const hash = this.hashToken(token);
+        const previous = await this.redis.get(this.resetKey(user.id));
+
+        if (previous) {
+            await this.redis.del(`reset:${previous}`);
+        }
+
+        await this.redis.set(`reset:${hash}`, user.id, RESET_TTL_SECONDS);
+        await this.redis.set(this.resetKey(user.id), hash, RESET_TTL_SECONDS);
+        await this.mailQueue.add(resetPasswordEmail(user.email, `${this.app.frontendUrl}/reset?token=${token}`));
+    }
+
+    async resetPassword(dto: ResetPasswordDto) {
+        const userId = await this.redis.take(`reset:${this.hashToken(dto.token)}`);
+        const user = userId ? await this.usersService.findById(userId) : null;
+
+        if (!user) {
+            throw new BadRequestException('This reset link is invalid or has expired. Ask for a new one.');
+        }
+
+        await this.redis.del(this.resetKey(user.id));
+        await this.usersService.updatePasswordHash(user.id, await argon2.hash(dto.password));
+        await this.revokeAllRefreshTokens(user.id);
+
+        return this.issueTokens(user);
+    }
+
+    private resetKey(userId: string): string {
+        return `reset-token:${userId}`;
     }
 
     /** Every refresh token of the user stops working. Access tokens still live until they expire (15 minutes). */

@@ -1,5 +1,5 @@
 import { plainToInstance } from 'class-transformer';
-import { IsEnum, IsInt, IsNotEmpty, IsString, IsUrl, Matches, Max, Min, validateSync } from 'class-validator';
+import { IsEnum, IsInt, IsNotEmpty, IsOptional, IsString, IsUrl, Matches, Max, Min, validateSync } from 'class-validator';
 
 export enum NodeEnv {
     Development = 'development',
@@ -41,6 +41,14 @@ export class EnvironmentVariables {
     @IsString()
     @Matches(/^whsec_/, { message: 'FAKEPAY_WEBHOOK_SECRET must start with whsec_' })
     FAKEPAY_WEBHOOK_SECRET: string;
+
+    @IsOptional()
+    @Matches(/^xkeysib-/, { message: 'BREVO_API_KEY must start with xkeysib-' })
+    BREVO_API_KEY?: string;
+
+    @IsOptional()
+    @IsString()
+    MAIL_FROM?: string;
 }
 
 export function validateEnv(config: Record<string, unknown>): EnvironmentVariables {
