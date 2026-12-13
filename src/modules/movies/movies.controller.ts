@@ -42,7 +42,7 @@ export class MoviesController {
     }
 
     @Get('showing')
-    @ApiOperation({ summary: 'Movies with their showtimes on one cinema day' })
+    @ApiOperation({ summary: 'Movies in release with showtimes on one cinema day, or on their next day with showtimes' })
     async findShowing(@Query() query: ShowingQueryDto) {
         return this.moviesService.findShowing(query.date);
     }

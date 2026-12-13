@@ -3,7 +3,7 @@ import { MovieStatus, ScreeningStatus } from '../../generated/prisma/enums.js';
 import { tintFor } from '../../common/utils/tint.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { TmdbService } from './tmdb.service.js';
-import { cinemaDayRange } from '../../common/utils/cinema-time.js';
+import { cinemaDate, cinemaDayRange } from '../../common/utils/cinema-time.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { SESSION_INCLUDE, toMovie, toMovieDetails, toSession } from './movie.mapper.js';
 import type { TmdbMovie } from './tmdb.types.js';
@@ -12,6 +12,7 @@ const SESSION_DAYS = 14;
 const MORE_MOVIES = 8;
 const SEARCH_LIMIT = 20;
 const SEARCH_SESSIONS = 3;
+const SHOWING_SESSIONS = 20;
 
 @Injectable()
 export class MoviesService {
@@ -107,23 +108,32 @@ export class MoviesService {
     async findShowing(date: string) {
         const { from, to } = cinemaDayRange(date);
         const now = new Date();
-        const dayScreenings = {
-            status: ScreeningStatus.ACTIVE,
-            startsAt: { gte: from > now ? from : now, lt: to },
-        } satisfies Prisma.ScreeningWhereInput;
+        const start = from > now ? from : now;
+        const upcoming = { status: ScreeningStatus.ACTIVE, startsAt: { gte: start } } satisfies Prisma.ScreeningWhereInput;
 
         const movies = await this.prismaService.movie.findMany({
-            where: { screenings: { some: dayScreenings } },
+            where: {
+                OR: [{ status: MovieStatus.NOW }, { screenings: { some: { ...upcoming, startsAt: { gte: start, lt: to } } } }],
+            },
             include: {
-                screenings: { where: dayScreenings, include: SESSION_INCLUDE, orderBy: { startsAt: 'asc' } },
+                screenings: { where: upcoming, include: SESSION_INCLUDE, orderBy: { startsAt: 'asc' }, take: SHOWING_SESSIONS },
             },
             orderBy: { title: 'asc' },
         });
 
-        return movies.map((movie) => ({
-            ...toMovie(movie),
-            sessions: movie.screenings.map((screening) => toSession(screening, now)),
-        }));
+        const showing = movies.map((movie) => {
+            const first = movie.screenings[0];
+            const sessionsDate = first ? cinemaDate(first.startsAt) : null;
+            const screenings = movie.screenings.filter((screening) => cinemaDate(screening.startsAt) === sessionsDate);
+
+            return {
+                ...toMovie(movie),
+                sessionsDate,
+                sessions: screenings.map((screening) => toSession(screening, now)),
+            };
+        });
+
+        return showing.sort((a, b) => (a.sessionsDate ?? '9999-12-31').localeCompare(b.sessionsDate ?? '9999-12-31'));
     }
 
     async findOne(id: number) {

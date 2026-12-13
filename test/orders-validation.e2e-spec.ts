@@ -3,7 +3,7 @@ import { BullModule } from '@nestjs/bullmq';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { OrdersService } from '../src/modules/orders/orders.service.js';
-import { databaseConfig } from '../src/config/database.config.js';
+import { appConfig, databaseConfig, fakepayConfig } from '../src/config/index.js';
 import { PrismaModule } from '../src/prisma/prisma.module.js';
 import { OrdersModule } from '../src/modules/orders/orders.module.js';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
@@ -25,7 +25,7 @@ describe('OrdersService.create validation', () => {
 
         moduleRef = await Test.createTestingModule({
             imports: [
-                ConfigModule.forRoot({ isGlobal: true, load: [databaseConfig] }),
+                ConfigModule.forRoot({ isGlobal: true, load: [databaseConfig, appConfig, fakepayConfig] }),
                 // OrdersModule has a queue worker, it needs Redis
                 BullModule.forRoot({ connection: { url: process.env['REDIS_URL'] } }),
                 PrismaModule,
@@ -128,7 +128,7 @@ describe('OrdersService.create validation', () => {
 
         await expect(
             ordersService.create(userId, { screeningId: futureScreeningId, screeningSeatIds: [freeSeatIds[1]] })
-        ).resolves.toMatchObject({ status: 'PENDING' });
+        ).resolves.toMatchObject({ status: 'pending' });
     });
 
     it('lets two parallel requests of one user create only one order', async () => {
@@ -164,7 +164,7 @@ describe('OrdersService.create validation', () => {
         const { order } = await ordersService.findUnpaid(userId);
         const mine = order ?? (await ordersService.create(userId, { screeningId: futureScreeningId, screeningSeatIds: [freeSeatIds[1]] }));
 
-        await expect(ordersService.findOne(userId, mine.id)).resolves.toMatchObject({ id: mine.id, userId });
+        await expect(ordersService.findOne(userId, mine.id)).resolves.toMatchObject({ id: mine.id });
 
         const stranger = await prisma.user.create({
             data: { email: `stranger-${Date.now()}@test.local`, passwordHash: 'not-a-real-hash' },

@@ -2,13 +2,26 @@ import { ConflictException, NotFoundException } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { BullModule } from '@nestjs/bullmq';
 import { Test, type TestingModule } from '@nestjs/testing';
-import { databaseConfig } from '../src/config/index.js';
+import { vi } from 'vitest';
+import { appConfig, databaseConfig, fakepayConfig } from '../src/config/index.js';
+import type { Order } from '../src/generated/prisma/client.js';
 import { OrdersModule } from '../src/modules/orders/orders.module.js';
 import { OrdersService } from '../src/modules/orders/orders.service.js';
+import { FakepayService } from '../src/modules/payments/fakepay.service.js';
 import { PrismaModule } from '../src/prisma/prisma.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 
-describe('OrdersService.pay', () => {
+const fakepay = {
+    createPayment: vi.fn(async (order: Order) => ({
+        id: `fp_${order.id}`,
+        status: 'pending' as const,
+        checkoutUrl: `https://fakepay.test/checkout/${order.id}`,
+    })),
+    expirePayment: vi.fn(async (id: string) => ({ id, status: 'expired' as const, checkoutUrl: '' })),
+    refundPayment: vi.fn(async (id: string) => ({ id, status: 'refunded' as const, checkoutUrl: '' })),
+};
+
+describe('Paying an order through FakePay', () => {
     let moduleRef: TestingModule;
     let prisma: PrismaService;
     let ordersService: OrdersService;
@@ -18,7 +31,6 @@ describe('OrdersService.pay', () => {
     let seatIds: number[];
     const userIds: string[] = [];
 
-    /** A new user with an order for the next free seats. Every test needs its own: one unpaid order per user. */
     async function newOrder(seats: number) {
         const user = await prisma.user.create({
             data: { email: `pay-${userIds.length}-${Date.now()}@test.local`, passwordHash: 'not-a-real-hash' },
@@ -29,6 +41,11 @@ describe('OrdersService.pay', () => {
         return { userId: user.id, order };
     }
 
+    async function seatsOf(orderId: string) {
+        const items = await prisma.orderItem.findMany({ where: { orderId } });
+        return prisma.screeningSeat.findMany({ where: { id: { in: items.map((item) => item.screeningSeatId) } } });
+    }
+
     beforeAll(async () => {
         if (!process.env['DATABASE_URL']?.includes('_test')) {
             throw new Error('Refusing to run: DATABASE_URL is not a test database');
@@ -36,13 +53,15 @@ describe('OrdersService.pay', () => {
 
         moduleRef = await Test.createTestingModule({
             imports: [
-                ConfigModule.forRoot({ isGlobal: true, load: [databaseConfig] }),
-                // OrdersModule has a queue worker, it needs Redis
+                ConfigModule.forRoot({ isGlobal: true, load: [databaseConfig, appConfig, fakepayConfig] }),
                 BullModule.forRoot({ connection: { url: process.env['REDIS_URL'] } }),
                 PrismaModule,
                 OrdersModule,
             ],
-        }).compile();
+        })
+            .overrideProvider(FakepayService)
+            .useValue(fakepay)
+            .compile();
         await moduleRef.init();
 
         prisma = moduleRef.get(PrismaService);
@@ -64,9 +83,13 @@ describe('OrdersService.pay', () => {
         });
         screeningId = screening.id;
 
-        const seats = await prisma.seat.findMany({ where: { hallId: hall.id }, take: 12, orderBy: { id: 'asc' } });
+        const seats = await prisma.seat.findMany({ where: { hallId: hall.id }, take: 16, orderBy: { id: 'asc' } });
         await prisma.screeningSeat.createMany({ data: seats.map((seat) => ({ screeningId, seatId: seat.id, price: 15000 })) });
         seatIds = (await prisma.screeningSeat.findMany({ where: { screeningId }, orderBy: { id: 'asc' } })).map((seat) => seat.id);
+    });
+
+    beforeEach(() => {
+        vi.clearAllMocks();
     });
 
     afterAll(async () => {
@@ -80,19 +103,36 @@ describe('OrdersService.pay', () => {
         await moduleRef.close();
     });
 
-    it('pays an order: sells seats, saves the payment, issues tickets and logs PAID', async () => {
+    it('opens a FakePay checkout and keeps the seats held', async () => {
         const { userId, order } = await newOrder(2);
 
-        const result = await ordersService.pay(userId, order.id, {});
+        const result = await ordersService.pay(userId, order.id);
 
-        expect(result.status).toBe('paid');
-        expect(result.order.status).toBe('PAID');
+        expect(result).toEqual({ status: 'pending', checkoutUrl: `https://fakepay.test/checkout/${order.id}` });
+        expect(await prisma.payment.findMany({ where: { orderId: order.id } })).toMatchObject([
+            { provider: 'FAKE', providerPaymentId: `fp_${order.id}`, status: 'PENDING', amount: order.totalCents },
+        ]);
+        expect((await seatsOf(order.id)).every((seat) => seat.status === 'HELD')).toBe(true);
+    });
 
-        const seats = await prisma.screeningSeat.findMany({ where: { id: { in: order.orderItems.map((i) => i.screeningSeatId) } } });
-        expect(seats.every((seat) => seat.status === 'SOLD' && seat.heldUntil === null)).toBe(true);
+    it('opening the checkout twice reuses the same payment', async () => {
+        const { userId, order } = await newOrder(1);
 
-        const payments = await prisma.payment.findMany({ where: { orderId: order.id } });
-        expect(payments).toMatchObject([{ status: 'SUCCEEDED', provider: 'FAKE', amount: order.totalAmount }]);
+        await ordersService.pay(userId, order.id);
+        await ordersService.pay(userId, order.id);
+
+        expect(await prisma.payment.count({ where: { orderId: order.id } })).toBe(1);
+    });
+
+    it('the webhook sells the seats, issues tickets and logs PAID', async () => {
+        const { userId, order } = await newOrder(2);
+        await ordersService.pay(userId, order.id);
+
+        await ordersService.markPaid(`fp_${order.id}`);
+
+        expect((await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).status).toBe('PAID');
+        expect((await seatsOf(order.id)).every((seat) => seat.status === 'SOLD' && seat.heldUntil === null)).toBe(true);
+        expect(await prisma.payment.findMany({ where: { orderId: order.id } })).toMatchObject([{ status: 'SUCCEEDED' }]);
 
         const tickets = await prisma.ticket.findMany({ where: { orderId: order.id }, orderBy: { code: 'asc' } });
         expect(tickets.map((ticket) => ticket.code)).toEqual([`${order.code}-01`, `${order.code}-02`]);
@@ -100,66 +140,74 @@ describe('OrdersService.pay', () => {
         const events = await prisma.orderEvent.findMany({ where: { orderId: order.id }, orderBy: { id: 'asc' } });
         expect(events.map((event) => [event.type, event.actorId])).toEqual([
             ['CREATED', userId],
-            ['PAID', userId],
+            ['PAID', null],
         ]);
     });
 
-    it('answers "paid" again for a paid order without a second payment or tickets', async () => {
-        const { userId, order } = await newOrder(1);
-
-        await ordersService.pay(userId, order.id, {});
-        const again = await ordersService.pay(userId, order.id, {});
-
-        expect(again.status).toBe('paid');
-        expect(await prisma.payment.count({ where: { orderId: order.id } })).toBe(1);
-        expect(await prisma.ticket.count({ where: { orderId: order.id } })).toBe(1);
-    });
-
-    it('pays only once when "Pay" is clicked twice at the same time', async () => {
+    it('a repeated webhook does not issue tickets twice', async () => {
         const { userId, order } = await newOrder(2);
+        await ordersService.pay(userId, order.id);
 
-        const results = await Promise.all([ordersService.pay(userId, order.id, {}), ordersService.pay(userId, order.id, {})]);
+        await Promise.all([ordersService.markPaid(`fp_${order.id}`), ordersService.markPaid(`fp_${order.id}`)]);
+        await ordersService.markPaid(`fp_${order.id}`);
 
-        expect(results.map((result) => result.status)).toEqual(['paid', 'paid']);
-        expect(await prisma.payment.count({ where: { orderId: order.id } })).toBe(1);
         expect(await prisma.ticket.count({ where: { orderId: order.id } })).toBe(2);
+        expect(await prisma.orderEvent.count({ where: { orderId: order.id, type: 'PAID' } })).toBe(1);
     });
 
-    it('keeps the order and its seats when the card is declined, and lets the user try again', async () => {
+    it('answers "paid" for a paid order without a new payment', async () => {
         const { userId, order } = await newOrder(1);
+        await ordersService.pay(userId, order.id);
+        await ordersService.markPaid(`fp_${order.id}`);
+        fakepay.createPayment.mockClear();
 
-        const declined = await ordersService.pay(userId, order.id, { simulateFail: true });
-
-        expect(declined.status).toBe('declined');
-        expect(declined.order.status).toBe('PENDING');
-        expect((await prisma.screeningSeat.findUniqueOrThrow({ where: { id: order.orderItems[0].screeningSeatId } })).status).toBe('HELD');
-        expect(await prisma.payment.findMany({ where: { orderId: order.id } })).toMatchObject([{ status: 'FAILED' }]);
-        expect(await prisma.orderEvent.count({ where: { orderId: order.id, type: 'PAYMENT_FAILED', actorId: null } })).toBe(1);
-
-        await expect(ordersService.pay(userId, order.id, {})).resolves.toMatchObject({ status: 'paid' });
+        await expect(ordersService.pay(userId, order.id)).resolves.toEqual({ status: 'paid' });
+        expect(fakepay.createPayment).not.toHaveBeenCalled();
     });
 
-    it('marks an order with an expired hold as expired and does not take money', async () => {
+    it('marks an order with an expired hold as expired and does not open a checkout', async () => {
         const { userId, order } = await newOrder(1);
         await prisma.order.update({ where: { id: order.id }, data: { expiresAt: new Date(Date.now() - 1000) } });
 
-        const result = await ordersService.pay(userId, order.id, {});
+        await expect(ordersService.pay(userId, order.id)).resolves.toEqual({ status: 'expired' });
 
-        expect(result.status).toBe('expired');
-        expect(result.order.status).toBe('EXPIRED');
-        expect(await prisma.payment.count({ where: { orderId: order.id } })).toBe(0);
+        expect((await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).status).toBe('EXPIRED');
+        expect(fakepay.createPayment).not.toHaveBeenCalled();
         expect(await prisma.orderEvent.count({ where: { orderId: order.id, type: 'EXPIRED', actorId: null } })).toBe(1);
 
-        await expect(ordersService.pay(userId, order.id, {})).rejects.toBeInstanceOf(ConflictException);
+        await expect(ordersService.pay(userId, order.id)).rejects.toBeInstanceOf(ConflictException);
     });
 
-    it('does not pay a cancelled order or an order of another user', async () => {
+    it('refunds a payment that arrives after the hold expired', async () => {
         const { userId, order } = await newOrder(1);
-        const other = await newOrder(1);
+        await ordersService.pay(userId, order.id);
+        await prisma.order.update({ where: { id: order.id }, data: { expiresAt: new Date(Date.now() - 1000) } });
+        await ordersService.expire(order.id);
 
-        await expect(ordersService.pay(other.userId, order.id, {})).rejects.toBeInstanceOf(NotFoundException);
+        await ordersService.markPaid(`fp_${order.id}`);
+
+        expect(fakepay.refundPayment).toHaveBeenCalledWith(`fp_${order.id}`);
+        expect((await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).status).toBe('EXPIRED');
+        expect(await prisma.ticket.count({ where: { orderId: order.id } })).toBe(0);
+    });
+
+    it('cancelling closes the open checkout and frees the seats', async () => {
+        const { userId, order } = await newOrder(1);
+        await ordersService.pay(userId, order.id);
 
         await ordersService.cancel(userId, order.id);
-        await expect(ordersService.pay(userId, order.id, {})).rejects.toBeInstanceOf(ConflictException);
+
+        expect(fakepay.expirePayment).toHaveBeenCalledWith(`fp_${order.id}`);
+        expect(await prisma.payment.findMany({ where: { orderId: order.id } })).toMatchObject([{ status: 'FAILED' }]);
+        expect((await seatsOf(order.id)).every((seat) => seat.status === 'FREE')).toBe(true);
+        await expect(ordersService.pay(userId, order.id)).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('does not let another user pay the order', async () => {
+        const { order } = await newOrder(1);
+        const other = await newOrder(1);
+
+        await expect(ordersService.pay(other.userId, order.id)).rejects.toBeInstanceOf(NotFoundException);
+        expect(fakepay.createPayment).not.toHaveBeenCalled();
     });
 });

@@ -2,7 +2,7 @@ import { ConflictException } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { BullModule } from '@nestjs/bullmq';
 import { Test, type TestingModule } from '@nestjs/testing';
-import { databaseConfig } from '../src/config/index.js';
+import { appConfig, databaseConfig, fakepayConfig } from '../src/config/index.js';
 import { OrdersModule } from '../src/modules/orders/orders.module.js';
 import { OrdersService } from '../src/modules/orders/orders.service.js';
 import { ScreeningsModule } from '../src/modules/screenings/screenings.module.js';
@@ -28,7 +28,7 @@ describe('Orders race condition', () => {
 
         moduleRef = await Test.createTestingModule({
             imports: [
-                ConfigModule.forRoot({ isGlobal: true, load: [databaseConfig] }),
+                ConfigModule.forRoot({ isGlobal: true, load: [databaseConfig, appConfig, fakepayConfig] }),
                 // OrdersModule has a queue worker, it needs Redis
                 BullModule.forRoot({ connection: { url: process.env['REDIS_URL'] } }),
                 PrismaModule,
