@@ -4,7 +4,7 @@ import { BullModule } from '@nestjs/bullmq';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { addDays, cinemaDate } from '../src/common/utils/cinema-time.js';
 import { buildHallSeats } from '../src/common/utils/hall-layout.js';
-import { databaseConfig } from '../src/config/index.js';
+import { appConfig, databaseConfig, fakepayConfig } from '../src/config/index.js';
 import { AdminShowtimesModule } from '../src/modules/admin/showtimes/admin-showtimes.module.js';
 import { AdminShowtimesService } from '../src/modules/admin/showtimes/admin-showtimes.service.js';
 import { OrdersModule } from '../src/modules/orders/orders.module.js';
@@ -44,7 +44,7 @@ describe('Admin showtimes', () => {
 
         moduleRef = await Test.createTestingModule({
             imports: [
-                ConfigModule.forRoot({ isGlobal: true, load: [databaseConfig] }),
+                ConfigModule.forRoot({ isGlobal: true, load: [databaseConfig, appConfig, fakepayConfig] }),
                 // OrdersModule has a queue worker, it needs Redis
                 BullModule.forRoot({ connection: { url: process.env['REDIS_URL'] } }),
                 PrismaModule,
