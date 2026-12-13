@@ -8,6 +8,8 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import type { AuthUser } from './auth.types.js';
 import { RefreshTokenDto } from './dto/refresh-token.dto.js';
 import { ChangePasswordDto } from './dto/change-password.dto.js';
+import { ForgotPasswordDto } from './dto/forgot-password.dto.js';
+import { ResetPasswordDto } from './dto/reset-password.dto.js';
 
 @ApiTags('auth')
 @Controller('auth')
@@ -47,6 +49,20 @@ export class AuthController {
     @ApiOperation({ summary: 'Revoke refresh token' })
     logout(@Body() dto: RefreshTokenDto) {
         return this.authService.logout(dto.refreshToken);
+    }
+
+    @Post('forgot-password')
+    @HttpCode(204)
+    @ApiOperation({ summary: 'Email a link to set a new password. Answers the same whether the email is registered or not' })
+    async forgotPassword(@Body() dto: ForgotPasswordDto) {
+        await this.authService.forgotPassword(dto.email);
+    }
+
+    @Post('reset-password')
+    @HttpCode(200)
+    @ApiOperation({ summary: 'Set a new password by the emailed link, log out other devices and get a new token pair' })
+    resetPassword(@Body() dto: ResetPasswordDto) {
+        return this.authService.resetPassword(dto);
     }
 
     @Patch('password')

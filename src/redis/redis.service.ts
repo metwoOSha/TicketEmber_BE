@@ -18,6 +18,10 @@ export class RedisService implements OnModuleDestroy {
         return this.client.get(key);
     }
 
+    take(key: string): Promise<string | null> {
+        return this.client.getdel(key);
+    }
+
     async del(...keys: string[]): Promise<void> {
         if (keys.length === 0) return;
         await this.client.del(...keys);
