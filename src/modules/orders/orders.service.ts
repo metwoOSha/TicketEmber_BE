@@ -1,4 +1,12 @@
-import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnApplicationBootstrap } from '@nestjs/common';
+import {
+    BadRequestException,
+    ConflictException,
+    Inject,
+    Injectable,
+    Logger,
+    NotFoundException,
+    OnApplicationBootstrap,
+} from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { CreateOrderDto } from './dto/create-order.dto.js';
 import { generateOrderCode } from '../../common/utils/order-code.js';
@@ -9,6 +17,9 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { FakepayService } from '../payments/fakepay.service.js';
 import { cancelOrders } from '../admin/orders/cancel-orders.js';
+import { MailQueue } from '../mail/mail.queue.js';
+import { type AppConfig, appConfig } from '../../config/index.js';
+import { expiredEmail, type OrderEmail, ticketsEmail } from './order-emails.js';
 import { ORDER_INCLUDE, toOrder } from './order.mapper.js';
 
 const HOLD_MINUTES = 15;
@@ -19,7 +30,9 @@ export class OrdersService implements OnApplicationBootstrap {
     constructor(
         private readonly prismaService: PrismaService,
         @InjectQueue('orders') private readonly ordersQueue: Queue,
-        private readonly fakepayService: FakepayService
+        private readonly fakepayService: FakepayService,
+        private readonly mailQueue: MailQueue,
+        @Inject(appConfig.KEY) private readonly app: AppConfig
     ) {}
 
     private readonly logger = new Logger(OrdersService.name);
@@ -257,7 +270,7 @@ export class OrdersService implements OnApplicationBootstrap {
     }
 
     async expire(orderId: string) {
-        await this.prismaService.$transaction(async (tx) => {
+        const expired = await this.prismaService.$transaction(async (tx) => {
             await tx.$queryRaw`SELECT id FROM orders WHERE id = ${orderId}::uuid FOR UPDATE`;
 
             const order = await tx.order.findUnique({
@@ -266,7 +279,7 @@ export class OrdersService implements OnApplicationBootstrap {
             });
 
             if (!order || order.status !== 'PENDING' || order.expiresAt > new Date()) {
-                return;
+                return false;
             }
 
             await tx.order.update({
@@ -285,7 +298,13 @@ export class OrdersService implements OnApplicationBootstrap {
                 },
                 data: { status: 'FREE', heldUntil: null },
             });
+
+            return true;
         });
+
+        if (expired) {
+            await this.sendOrderEmail(orderId, 'expired');
+        }
     }
 
     async expireOverdue() {
@@ -303,7 +322,7 @@ export class OrdersService implements OnApplicationBootstrap {
     }
 
     async markPaid(providerPaymentId: string) {
-        const { late } = await this.prismaService.$transaction(async (tx) => {
+        const { late, paid } = await this.prismaService.$transaction(async (tx) => {
             const payment = await tx.payment.findUnique({
                 where: { provider_providerPaymentId: { provider: 'FAKE', providerPaymentId } },
             });
@@ -360,11 +379,15 @@ export class OrdersService implements OnApplicationBootstrap {
                 data: { status: 'PAID', events: { create: { type: OrderEventType.PAID } } },
             });
 
-            return { late: false };
+            return { late: false, paid: order.id };
         });
 
         if (late) {
             await this.fakepayService.refundPayment(providerPaymentId);
+        }
+
+        if (paid) {
+            await this.sendOrderEmail(paid, 'tickets');
         }
     }
 
@@ -390,5 +413,47 @@ export class OrdersService implements OnApplicationBootstrap {
             await tx.payment.update({ where: { id: payment.id }, data: { status: 'REFUNDED' } });
             await tx.orderEvent.create({ data: { orderId: order.id, type: OrderEventType.REFUNDED } });
         });
+    }
+
+    private async sendOrderEmail(orderId: string, kind: 'tickets' | 'expired') {
+        try {
+            const order = await this.prismaService.order.findUniqueOrThrow({
+                where: { id: orderId },
+                include: {
+                    user: { select: { email: true } },
+                    screening: {
+                        select: { startsAt: true, hall: { select: { name: true } }, movie: { select: { title: true } } },
+                    },
+                    orderItems: { select: { screeningSeat: { select: { seat: { select: { row: true, number: true } } } } } },
+                    tickets: {
+                        select: { code: true, screeningSeat: { select: { seat: { select: { row: true, number: true } } } } },
+                        orderBy: { code: 'asc' },
+                    },
+                },
+            });
+
+            const email: OrderEmail = {
+                code: order.code,
+                email: order.user.email,
+                movieTitle: order.screening.movie.title,
+                startsAt: order.screening.startsAt,
+                hall: order.screening.hall.name,
+                totalCents: order.totalAmount,
+                seats: order.orderItems.map((item) => item.screeningSeat.seat),
+                tickets: order.tickets.map((ticket) => ({ code: ticket.code, ...ticket.screeningSeat.seat })),
+            };
+
+            const mail =
+                kind === 'tickets'
+                    ? ticketsEmail(email, {
+                          tickets: `${this.app.frontendUrl}/tickets/${order.id}`,
+                          qr: (code) => `${this.app.publicUrl}/tickets/${code}/qr.png`,
+                      })
+                    : expiredEmail(email, `${this.app.frontendUrl}/seats/${order.screeningId}`);
+
+            await this.mailQueue.add(mail);
+        } catch (error) {
+            this.logger.warn(`Could not queue the ${kind} email for order ${orderId}: ${String(error)}`);
+        }
     }
 }
