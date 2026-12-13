@@ -8,6 +8,8 @@ import type { Order } from '../src/generated/prisma/client.js';
 import { OrdersModule } from '../src/modules/orders/orders.module.js';
 import { OrdersService } from '../src/modules/orders/orders.service.js';
 import { FakepayService } from '../src/modules/payments/fakepay.service.js';
+import { MailQueue } from '../src/modules/mail/mail.queue.js';
+import type { Mail } from '../src/modules/mail/mail.service.js';
 import { PrismaModule } from '../src/prisma/prisma.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 
@@ -20,6 +22,8 @@ const fakepay = {
     expirePayment: vi.fn(async (id: string) => ({ id, status: 'expired' as const, checkoutUrl: '' })),
     refundPayment: vi.fn(async (id: string) => ({ id, status: 'refunded' as const, checkoutUrl: '' })),
 };
+
+const mailQueue = { add: vi.fn(async (_mail: Mail) => {}) };
 
 describe('Paying an order through FakePay', () => {
     let moduleRef: TestingModule;
@@ -61,6 +65,8 @@ describe('Paying an order through FakePay', () => {
         })
             .overrideProvider(FakepayService)
             .useValue(fakepay)
+            .overrideProvider(MailQueue)
+            .useValue(mailQueue)
             .compile();
         await moduleRef.init();
 
@@ -142,6 +148,14 @@ describe('Paying an order through FakePay', () => {
             ['CREATED', userId],
             ['PAID', null],
         ]);
+
+        expect(mailQueue.add).toHaveBeenCalledTimes(1);
+        const mail = mailQueue.add.mock.calls[0][0];
+        expect(mail.to).toBe(order.email);
+        expect(mail.subject).toBe('Your tickets for Pay Test Movie');
+        expect(mail.text).toContain(`${order.code}-01`);
+        expect(mail.text).toContain(`${order.code}-02`);
+        expect(mail.text).toContain(`http://localhost:3000/tickets/${order.id}`);
     });
 
     it('a repeated webhook does not issue tickets twice', async () => {
@@ -153,6 +167,7 @@ describe('Paying an order through FakePay', () => {
 
         expect(await prisma.ticket.count({ where: { orderId: order.id } })).toBe(2);
         expect(await prisma.orderEvent.count({ where: { orderId: order.id, type: 'PAID' } })).toBe(1);
+        expect(mailQueue.add).toHaveBeenCalledTimes(1);
     });
 
     it('answers "paid" for a paid order without a new payment', async () => {
@@ -175,6 +190,11 @@ describe('Paying an order through FakePay', () => {
         expect(fakepay.createPayment).not.toHaveBeenCalled();
         expect(await prisma.orderEvent.count({ where: { orderId: order.id, type: 'EXPIRED', actorId: null } })).toBe(1);
 
+        expect(mailQueue.add).toHaveBeenCalledTimes(1);
+        const mail = mailQueue.add.mock.calls[0][0];
+        expect(mail.subject).toBe('Your order for Pay Test Movie expired');
+        expect(mail.text).toContain(`http://localhost:3000/seats/${screeningId}`);
+
         await expect(ordersService.pay(userId, order.id)).rejects.toBeInstanceOf(ConflictException);
     });
 
@@ -187,6 +207,7 @@ describe('Paying an order through FakePay', () => {
         await ordersService.markPaid(`fp_${order.id}`);
 
         expect(fakepay.refundPayment).toHaveBeenCalledWith(`fp_${order.id}`);
+        expect(mailQueue.add.mock.calls.map(([mail]) => mail.subject)).toEqual(['Your order for Pay Test Movie expired']);
         expect((await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).status).toBe('EXPIRED');
         expect(await prisma.ticket.count({ where: { orderId: order.id } })).toBe(0);
     });
@@ -197,6 +218,7 @@ describe('Paying an order through FakePay', () => {
 
         await ordersService.cancel(userId, order.id);
 
+        expect(mailQueue.add).not.toHaveBeenCalled();
         expect(fakepay.expirePayment).toHaveBeenCalledWith(`fp_${order.id}`);
         expect(await prisma.payment.findMany({ where: { orderId: order.id } })).toMatchObject([{ status: 'FAILED' }]);
         expect((await seatsOf(order.id)).every((seat) => seat.status === 'FREE')).toBe(true);
