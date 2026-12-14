@@ -1,124 +1,179 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Ticketember API
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+Backend for the Ticketember cinema: movies from TMDB, an auto-filled schedule, seat holds that can't double-book, payments through a fake provider with signed webhooks, email tickets with QR codes and an admin CRM — NestJS, Prisma, Postgres, Redis and BullMQ.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+![NestJS](https://img.shields.io/badge/NestJS-12-E0234E?logo=nestjs&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-6-3178C6?logo=typescript&logoColor=white)
+![Prisma](https://img.shields.io/badge/Prisma-7-2D3748?logo=prisma&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
+![Redis](https://img.shields.io/badge/Redis-DC382D?logo=redis&logoColor=white)
+![BullMQ](https://img.shields.io/badge/BullMQ-6-E34F26)
+![Swagger](https://img.shields.io/badge/Swagger-85EA2D?logo=swagger&logoColor=black)
+![Vitest](https://img.shields.io/badge/Vitest-4-6E9F18?logo=vitest&logoColor=white)
+![Render](https://img.shields.io/badge/Render-46E3B7?logo=render&logoColor=black)
 
-## Description
+**[API docs](https://ticketember-api.onrender.com/api)** · **[Live site](https://ticketember.vercel.app)** · **[Frontend repo](https://github.com/metwoOSha/TicketEmber_FE)** · **[FakePay](https://github.com/metwoOSha/FakePay)**
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+Database schema: [docs/ERD.md](docs/ERD.md) · Services and state diagrams: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
-## Project setup
+## Highlights
 
-```bash
-$ npm install
+- **A seat is sold once, even under a race.** Creating an order is one transaction: it locks the user's row (`SELECT … FOR UPDATE`), so a user has at most one unpaid order, then takes the seats with a single conditional `updateMany` — only seats that are `FREE` or whose hold has run out. If fewer rows change than were asked for, the whole order fails with 409. [`orders-race.e2e-spec.ts`](test/orders-race.e2e-spec.ts) fires parallel requests at the same seat against a real Postgres and expects exactly one winner.
+- **Holds end on time without anyone watching.** Every order gets a BullMQ delayed job (`jobId: expire-<orderId>`) that releases its seats after 15 minutes, and an hourly sweep catches anything a restart could have dropped. The user gets an "order expired" email.
+- **Payments that tolerate the real world.** `POST /orders/:id/pay` returns a hosted checkout link from [FakePay](https://github.com/metwoOSha/FakePay). Its webhook is checked with HMAC-SHA256 over the raw body and `timingSafeEqual`; the order row is locked, a repeated event changes nothing, and a payment that arrives after the hold expired is refunded automatically instead of selling seats someone else may have taken.
+- **Tokens that can be revoked.** A 15-minute access JWT plus an opaque refresh token, stored in Redis only as a SHA-256 hash and rotated on every refresh. Each user has a set of their tokens, so changing or resetting the password logs out every other device. Passwords are hashed with argon2.
+- **Password reset done carefully.** `forgot-password` answers the same for known and unknown emails. The link's token is single-use (Redis `GETDEL`), lives 30 minutes, is stored hashed, and asking again invalidates the previous link.
+- **Emails never block a request.** Mail goes through its own BullMQ queue with 5 attempts and exponential backoff, sent with the Brevo HTTP API (Render's free plan blocks SMTP ports). The tickets email shows QR codes as PNGs from `GET /tickets/:code/qr.png`, because Gmail renders neither SVG nor data URIs.
+- **The cinema runs itself.** A weekly job takes the most popular now-playing and upcoming movies from TMDB; a daily job fills the next 7 days for every hall — sessions from 10:00 to 22:00 in 15-minute steps with 20 minutes of cleaning between them, priced by format (2D, 3D, IMAX). Cinema days are computed in Europe/Kyiv, with tests for winter and summer time.
+- **An admin API with guard rails.** A new showtime that overlaps another answers 409 with the next free slot; a day can be copied to another; price changes apply only to seats still on sale; cancelling a showtime refunds its paid orders; a hall's layout is locked while it has upcoming showtimes; a movie can't be archived while tickets are sold. Plus a sales dashboard, CSV export of orders and a door check-in that tells valid, used, wrong-showtime, unpaid and unknown tickets apart.
+
+## Stack
+
+- **Framework:** NestJS 12 (Express), TypeScript 6 (ESM)
+- **Database:** PostgreSQL 16 (Neon) with Prisma 7 (`prisma-client` generator, `@prisma/adapter-pg`)
+- **Queues & cache:** Redis + BullMQ 6 (order expiry, emails, TMDB sync, schedule), ioredis
+- **Auth:** `@nestjs/jwt`, `passport-jwt`, argon2, role guard for admin routes
+- **Validation:** `class-validator` / `class-transformer` through a global `ValidationPipe` (whitelist, forbid unknown fields), env validated at startup
+- **Integrations:** TMDB API, FakePay (payments and refunds), Brevo (email), `qrcode`
+- **Docs:** Swagger at `/api`, ER diagram generated by `prisma-erd-generator`
+- **Tooling:** Vitest (unit + e2e), oxlint, Prettier, Husky
+- **Hosting:** Render (API), Neon (Postgres), Render Key Value (Redis)
+
+## Project structure
+
+```
+prisma/
+├── models/              # schema split by domain: movie, hall, screening, order, ticket, payment, user…
+├── migrations/          # SQL migration history
+├── schema.prisma        # generators + datasource
+└── seed.ts              # three halls with their seats
+src/
+├── modules/
+│   ├── auth/            # register, login, refresh, logout, forgot/reset/change password
+│   ├── users/           # profile
+│   ├── movies/          # public catalog, TMDB client
+│   ├── catalog/         # weekly TMDB sync, daily schedule filling (BullMQ schedulers)
+│   ├── screenings/      # seat maps and statuses
+│   ├── orders/          # holds, payment, FakePay webhook, expiry processor, ticket emails, QR PNGs
+│   ├── payments/        # FakePay client and webhook signature
+│   ├── mail/            # Brevo sender and mail queue
+│   ├── admin/           # dashboard, movies, showtimes, halls, orders, check-in
+│   └── halls/, ping/
+├── common/              # guards, decorators, utils (cinema time, hall layout, order codes)
+├── config/              # typed config per area + env validation, Swagger
+├── prisma/, redis/      # PrismaService, RedisService
+└── main.ts
+test/                    # e2e specs against real Postgres and Redis
+docs/                    # ERD.md (generated), ARCHITECTURE.md
 ```
 
-## Compile and run the project
+## Prerequisites & running locally
+
+- Node.js 22+
+- Docker (for Postgres and Redis), or your own instances
+- A [TMDB](https://www.themoviedb.org/settings/api) API read access token
 
 ```bash
-# development
-$ npm run start
+docker compose up -d          # Postgres on 5432, test Postgres on 5433, Redis on 6379
+npm install                   # also runs prisma generate
+cp .env.example .env
 
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+npx prisma migrate dev        # apply migrations
+npx prisma db seed            # create the halls
+npm run start:dev
 ```
 
-## Run tests
+The API listens on `http://localhost:3001`, Swagger on [`/api`](http://localhost:3001/api). On the first start with an empty catalog it imports movies from TMDB and fills the schedule.
+
+**Environment variables** (`.env`):
+
+| Variable | Description |
+|---|---|
+| `DATABASE_URL` | Postgres connection string |
+| `REDIS_URL` | Redis connection string, used by BullMQ and for tokens |
+| `JWT_ACCESS_SECRET` | Secret for access tokens. The frontend needs the same value to check the admin role |
+| `TMDB_ACCESS_TOKEN` | TMDB API read access token |
+| `FRONTEND_URL` | Site origin for links in emails (`/tickets/:id`, `/reset?token=…`) |
+| `FAKEPAY_API_URL` | FakePay API origin |
+| `FAKEPAY_SECRET_KEY` | FakePay secret key, `sk_test_…` |
+| `FAKEPAY_WEBHOOK_SECRET` | Secret for webhook signatures, `whsec_…` |
+| `BREVO_API_KEY` | Optional. Brevo API key, `xkeysib-…`. Without it emails are written to the log |
+| `MAIL_FROM` | Optional. Sender, e.g. `Ticketember <you@gmail.com>`; must be a verified Brevo sender |
+| `PORT` | Optional, defaults to `3001` |
+
+Production build:
 
 ```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+npm run build         # nest build
+npm run start:prod    # node dist/main
 ```
 
-## Deployment
+On Render, [`render.yaml`](render.yaml) runs `prisma migrate deploy` before starting.
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+## API endpoints
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+Full request and response shapes are in [Swagger](https://ticketember-api.onrender.com/api).
+
+### `/auth`
+
+| Method | Path | Description | Auth |
+|---|---|---|---|
+| POST | `/auth/register` | Create a user | — |
+| POST | `/auth/login` | Get an access and refresh token pair | — |
+| POST | `/auth/refresh` | Rotate the token pair | — |
+| POST | `/auth/logout` | Revoke a refresh token | — |
+| GET | `/auth/me` | The current user | User |
+| POST | `/auth/forgot-password` | Email a reset link (same answer for any email) | — |
+| POST | `/auth/reset-password` | Set a new password by the link, log out other devices | — |
+| PATCH | `/auth/password` | Change the password, log out other devices | User |
+
+### `/movies`, `/screenings`, `/tickets`
+
+| Method | Path | Description | Auth |
+|---|---|---|---|
+| GET | `/movies/showing?date=` | Movies in release with sessions on a cinema day, or on their next day with sessions | — |
+| GET | `/movies/upcoming` | Coming soon | — |
+| GET | `/movies/search?q=` | Search now showing and coming soon | — |
+| GET | `/movies/:id` | Movie page | — |
+| GET | `/movies/:id/sessions` | Sessions for the next two weeks | — |
+| GET | `/movies/:id/more` | Other movies showing now | — |
+| GET | `/screenings/:id/seats` | Seat map with statuses and prices | — |
+| GET | `/tickets/:code/qr.png` | Ticket QR code as a PNG, for emails | — |
+
+### `/orders`, `/users`
+
+| Method | Path | Description | Auth |
+|---|---|---|---|
+| POST | `/orders` | Create an order and hold the seats for 15 minutes | User |
+| GET | `/orders` | My orders | User |
+| GET | `/orders/unpaid` | My unpaid order with a live hold, or `null` | User |
+| GET | `/orders/:id` | One of my orders | User |
+| POST | `/orders/:id/pay` | Get the FakePay checkout link | User |
+| POST | `/orders/:id/cancel` | Cancel a pending order and release its seats | User |
+| POST | `/payments/fakepay/webhook` | FakePay events, checked by signature | Signature |
+| GET / PATCH | `/users/me` | Profile, change name | User |
+
+### `/admin` (role `ADMIN`)
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/admin/dashboard` | Sales, occupancy, today's schedule, things to look at, recent orders |
+| GET / POST / PUT | `/admin/movies`, `/admin/movies/:id` | List, add by hand, edit |
+| POST | `/admin/movies/import`, `/admin/movies/:id/archive` | Import from TMDB, archive (409 while tickets are sold) |
+| GET | `/admin/tmdb/search` | Search TMDB, marking movies already added |
+| GET / POST | `/admin/showtimes`, `/admin/showtimes/counts`, `/admin/showtimes/:id` | Day schedule, counts per day, one showtime with orders, create (409 on overlap) |
+| POST / PATCH | `/admin/showtimes/copy`, `/admin/showtimes/:id/prices`, `/admin/showtimes/:id/cancel` | Copy a day, change prices, cancel with refunds |
+| GET / POST / PUT | `/admin/halls`, `/admin/halls/:id` | Halls and their seat layouts |
+| GET / POST | `/admin/orders`, `/admin/orders/export.csv`, `/admin/orders/:id`, `/admin/orders/:id/cancel` | Filter and search, CSV, history, cancel with refund |
+| POST / GET | `/admin/check-in/check`, `/admin/check-in/admit`, `/admin/check-in/scans` | Check a ticket, let it in, last scans |
+
+## Lint & testing
 
 ```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+npm run lint        # oxlint --type-aware
+npm run format      # prettier
+npm test            # unit tests (Vitest)
+npm run test:e2e    # e2e: needs the test Postgres on 5433 and Redis
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
-
-## Observability
-
-In production applications, observability is essential for understanding how your system behaves, detecting issues early, and maintaining reliable performance.
-
-[NestJS Observe](https://observe.nestjs.com) automatically instruments your NestJS application, giving you deep visibility into your system with minimal setup:
-
-- **Distributed tracing:** Follow requests across services and understand how they flow through your system.
-- **Waterfall analysis:** Visualize request execution and identify slow operations, bottlenecks, and unexpected delays.
-- **Performance analysis:** Analyze application performance in real time and quickly pinpoint areas that need optimization.
-- **Metrics:** Track key application and infrastructure metrics to understand system health and performance trends.
-- **Logging:** Centralize and correlate logs with traces and other telemetry to make debugging easier.
-- **Error tracking:** Detect errors quickly and investigate their root causes with the surrounding context.
-- **SLA monitoring:** Track service-level objectives and identify when your application is approaching or exceeding defined thresholds.
-- **Alarms and alerts:** Set up alerts for critical errors, performance degradation, SLA violations, and other anomalies so your team can react quickly.
-
-To add it to this project:
-
-```bash
-$ npm install @nestjs/observe
-```
-
-Then follow the [setup guide](https://docs.nestjs.com/observability/overview) - it takes a single import and an app key.
-
-The free plan needs no payment details and covers 300,000 events a month. You can also browse the [live demo](https://www.observe-demo.nestjs.com/dashboard) first - the whole dashboard over a busy service's data, with nothing to install.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Auto-instrument your application with [NestJS Observe](https://observe.nestjs.com). Distributed tracing, metrics, and logging made easy. Error tracking and performance monitoring for your NestJS applications.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+The e2e suite runs Nest modules against a real Postgres and Redis: seat races, order validation, the payment and webhook flow with emails, password change and reset, admin showtimes and check-in. It refuses to run unless `DATABASE_URL` points at a `_test` database.

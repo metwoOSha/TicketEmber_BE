@@ -7,16 +7,19 @@ Database schema: [ERD.md](./ERD.md) (generated from the Prisma schema).
 ```mermaid
 flowchart LR
     browser[Browser<br/>site and admin] --> next[Next.js on Vercel<br/>pages, cookies, BFF]
-    next --> api[NestJS API<br/>REST, auth, TMDB import]
+    next --> api[NestJS API on Render<br/>REST, auth, admin]
     api --> pg[(Postgres<br/>Neon)]
-    api --> redis[(Redis<br/>Upstash)]
-    redis -- BullMQ jobs --> worker[Worker<br/>order expiry, emails]
-    worker --> pg
-    worker --> smtp[Gmail SMTP<br/>tickets with QR]
+    api --> redis[(Redis<br/>Render Key Value)]
+    redis -- BullMQ jobs --> workers[BullMQ processors<br/>order expiry, emails,<br/>TMDB sync, schedule]
+    workers --> pg
+    workers --> brevo[Brevo HTTP API<br/>tickets with QR]
+    api --> fakepay[FakePay<br/>checkout and refunds]
+    fakepay -- signed webhook --> api
+    api --> tmdb[TMDB API]
 ```
 
-- The API never waits for timers or SMTP: it puts a job into Redis and answers.
-- The worker is the same codebase started as a second process.
+- The API never waits for timers or email: it puts a job into Redis and answers.
+- The processors run in the same Nest process as the API.
 
 ## Order lifecycle
 
@@ -24,7 +27,7 @@ flowchart LR
 stateDiagram-v2
     [*] --> PENDING: POST /orders, seats FREE to HELD
     PENDING --> PENDING: payment declined, can retry
-    PENDING --> PAID: POST /orders/:id/pay, seats SOLD, tickets issued, email queued
+    PENDING --> PAID: FakePay webhook, seats SOLD, tickets issued, email queued
     PENDING --> EXPIRED: BullMQ delayed job after 15 min, seats FREE
     PENDING --> CANCELLED: user cancels, seats FREE
     PAID --> CANCELLED: admin refund, payment REFUNDED, seats FREE
