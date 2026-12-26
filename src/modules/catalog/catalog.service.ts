@@ -127,19 +127,32 @@ export class CatalogService implements OnApplicationBootstrap {
     }
 
     private async archiveGone(keptIds: number[]) {
-        await this.prismaService.movie.updateMany({
+        const now = new Date();
+        const gone = await this.prismaService.movie.findMany({
             where: {
                 status: { in: [MovieStatus.NOW, MovieStatus.SOON] },
                 tmdbId: { notIn: keptIds },
                 screenings: {
                     none: {
                         status: ScreeningStatus.ACTIVE,
-                        startsAt: { gt: new Date() },
+                        startsAt: { gt: now },
                         seats: { some: { status: ScreeningSeatStatus.SOLD } },
                     },
                 },
             },
-            data: { status: MovieStatus.ARCHIVED },
+            select: { id: true },
+        });
+        const ids = gone.map((movie) => movie.id);
+
+        await this.prismaService.movie.updateMany({ where: { id: { in: ids } }, data: { status: MovieStatus.ARCHIVED } });
+        await this.prismaService.screening.updateMany({
+            where: {
+                movieId: { in: ids },
+                status: ScreeningStatus.ACTIVE,
+                startsAt: { gt: now },
+                seats: { none: { status: { not: ScreeningSeatStatus.FREE } } },
+            },
+            data: { status: ScreeningStatus.CANCELLED },
         });
     }
 
