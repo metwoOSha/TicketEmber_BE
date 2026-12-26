@@ -54,15 +54,18 @@ export class CatalogService implements OnApplicationBootstrap {
 
         await this.refreshSaved();
 
-        for (const movie of mostPopular(nowPlaying, NOW_SHOWING)) {
+        const showing = mostPopular(nowPlaying, NOW_SHOWING);
+        const comingSoon = mostPopular(upcoming, COMING_SOON);
+
+        for (const movie of showing) {
             await this.add(movie.id, MovieStatus.NOW, null);
         }
 
-        for (const movie of mostPopular(upcoming, COMING_SOON)) {
+        for (const movie of comingSoon) {
             await this.add(movie.id, MovieStatus.SOON, movie.release_date ? new Date(movie.release_date) : null);
         }
 
-        await this.archiveGone(nowPlaying.map((movie) => movie.id));
+        await this.archiveGone([...showing, ...comingSoon].map((movie) => movie.id));
     }
 
     async fillSchedule() {
@@ -123,11 +126,11 @@ export class CatalogService implements OnApplicationBootstrap {
         }
     }
 
-    private async archiveGone(nowPlayingIds: number[]) {
+    private async archiveGone(keptIds: number[]) {
         await this.prismaService.movie.updateMany({
             where: {
-                status: MovieStatus.NOW,
-                tmdbId: { notIn: nowPlayingIds },
+                status: { in: [MovieStatus.NOW, MovieStatus.SOON] },
+                tmdbId: { notIn: keptIds },
                 screenings: {
                     none: {
                         status: ScreeningStatus.ACTIVE,
