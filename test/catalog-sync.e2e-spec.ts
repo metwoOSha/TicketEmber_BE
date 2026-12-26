@@ -130,6 +130,14 @@ describe('CatalogService.syncMovies', () => {
         expect(kept.status).toBe(ScreeningStatus.ACTIVE);
     });
 
+    it('puts a coming soon movie on sale when it is in the top now playing', async () => {
+        await prisma.movie.update({ where: { tmdbId: tmdbIds[1] }, data: { status: MovieStatus.SOON } });
+
+        await catalog.syncMovies();
+
+        expect(await statusOf(tmdbIds[1])).toBe(MovieStatus.NOW);
+    });
+
     it('brings an archived movie back when it is in the top again', async () => {
         await prisma.movie.update({ where: { tmdbId: tmdbIds[0] }, data: { status: MovieStatus.ARCHIVED } });
 
