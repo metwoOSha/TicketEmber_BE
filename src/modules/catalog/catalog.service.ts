@@ -36,7 +36,7 @@ export class CatalogService implements OnApplicationBootstrap {
 
         await this.catalogQueue.upsertJobScheduler(
             'sync-movies',
-            { pattern: '0 4 * * 1', tz: CINEMA_TIME_ZONE },
+            { pattern: '0 4 * * *', tz: CINEMA_TIME_ZONE },
             { name: 'sync-movies', opts }
         );
         await this.catalogQueue.upsertJobScheduler(
