@@ -10,8 +10,8 @@ import { addDays, CINEMA_TIME_ZONE, cinemaDate, cinemaDayRange } from '../../com
 import { createScreeningSeats } from '../screenings/screening-seats.js';
 import { FORMAT_PRICES, scheduleDay, type PlannedShowtime } from './schedule-day.js';
 
-const NOW_SHOWING = 8;
-const COMING_SOON = 6;
+const NOW_SHOWING = 5;
+const COMING_SOON = 4;
 const SCHEDULE_DAYS = 7;
 
 const mostPopular = (movies: TmdbSearchMovie[], count: number) => [...movies].sort((a, b) => b.popularity - a.popularity).slice(0, count);
@@ -36,7 +36,7 @@ export class CatalogService implements OnApplicationBootstrap {
 
         await this.catalogQueue.upsertJobScheduler(
             'sync-movies',
-            { pattern: '0 4 * * 1', tz: CINEMA_TIME_ZONE },
+            { pattern: '0 4 * * *', tz: CINEMA_TIME_ZONE },
             { name: 'sync-movies', opts }
         );
         await this.catalogQueue.upsertJobScheduler(
@@ -46,7 +46,7 @@ export class CatalogService implements OnApplicationBootstrap {
         );
 
         const synced = await this.prismaService.movie.count({ where: { tmdbId: { not: null }, status: MovieStatus.NOW } });
-        const needsSync = synced === 0 || synced > NOW_SHOWING + COMING_SOON;
+        const needsSync = synced === 0 || synced > NOW_SHOWING;
         await this.catalogQueue.add(needsSync ? 'sync-movies' : 'fill-schedule', {}, opts);
     }
 
@@ -123,7 +123,9 @@ export class CatalogService implements OnApplicationBootstrap {
         try {
             const movie = await this.moviesService.importFromTmdb(tmdbId, status, opensAt);
 
-            if (movie.status === MovieStatus.ARCHIVED) {
+            const goesOnSale = movie.status === MovieStatus.SOON && status === MovieStatus.NOW;
+
+            if (movie.status === MovieStatus.ARCHIVED || goesOnSale) {
                 await this.prismaService.movie.update({ where: { id: movie.id }, data: { status, opensAt } });
             }
         } catch (error) {
@@ -163,7 +165,7 @@ export class CatalogService implements OnApplicationBootstrap {
 
     private async openReleased() {
         await this.prismaService.movie.updateMany({
-            where: { status: MovieStatus.SOON, opensAt: { lte: new Date() } },
+            where: { status: MovieStatus.SOON, tmdbId: null, opensAt: { lte: new Date() } },
             data: { status: MovieStatus.NOW },
         });
     }

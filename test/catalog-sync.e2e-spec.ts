@@ -100,7 +100,7 @@ describe('CatalogService.syncMovies', () => {
     });
 
     it('keeps the top movies and archives the rest', async () => {
-        const dropped = await saved(tmdbIds[15], MovieStatus.NOW);
+        const dropped = await saved(tmdbIds[10], MovieStatus.NOW);
         const oldSoon = await saved(tmdbIds[29], MovieStatus.SOON);
         const freeSession = await session(dropped.id, false);
 
@@ -110,8 +110,8 @@ describe('CatalogService.syncMovies', () => {
             where: { tmdbId: { in: tmdbIds }, status: { in: [MovieStatus.NOW, MovieStatus.SOON] } },
         });
 
-        expect(active.filter((movie) => movie.status === MovieStatus.NOW)).toHaveLength(8);
-        expect(active.filter((movie) => movie.status === MovieStatus.SOON)).toHaveLength(6);
+        expect(active.filter((movie) => movie.status === MovieStatus.NOW)).toHaveLength(5);
+        expect(active.filter((movie) => movie.status === MovieStatus.SOON)).toHaveLength(4);
         expect(await statusOf(dropped.tmdbId!)).toBe(MovieStatus.ARCHIVED);
         expect(await statusOf(oldSoon.tmdbId!)).toBe(MovieStatus.ARCHIVED);
 
@@ -128,6 +128,14 @@ describe('CatalogService.syncMovies', () => {
         expect(await statusOf(popular.tmdbId!)).toBe(MovieStatus.NOW);
         const kept = await prisma.screening.findUniqueOrThrow({ where: { id: soldSession.id } });
         expect(kept.status).toBe(ScreeningStatus.ACTIVE);
+    });
+
+    it('puts a coming soon movie on sale when it is in the top now playing', async () => {
+        await prisma.movie.update({ where: { tmdbId: tmdbIds[1] }, data: { status: MovieStatus.SOON } });
+
+        await catalog.syncMovies();
+
+        expect(await statusOf(tmdbIds[1])).toBe(MovieStatus.NOW);
     });
 
     it('brings an archived movie back when it is in the top again', async () => {

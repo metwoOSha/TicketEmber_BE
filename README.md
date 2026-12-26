@@ -24,7 +24,7 @@ Database schema: [docs/ERD.md](docs/ERD.md) · Services and state diagrams: [doc
 - **Tokens that can be revoked.** A 15-minute access JWT plus an opaque refresh token, stored in Redis only as a SHA-256 hash and rotated on every refresh. Each user has a set of their tokens, so changing or resetting the password logs out every other device. Passwords are hashed with argon2.
 - **Password reset done carefully.** `forgot-password` answers the same for known and unknown emails. The link's token is single-use (Redis `GETDEL`), lives 30 minutes, is stored hashed, and asking again invalidates the previous link.
 - **Emails never block a request.** Mail goes through its own BullMQ queue with 5 attempts and exponential backoff, sent with the Brevo HTTP API (Render's free plan blocks SMTP ports). The tickets email shows QR codes as PNGs from `GET /tickets/:code/qr.png`, because Gmail renders neither SVG nor data URIs.
-- **The cinema runs itself.** A weekly job takes the most popular now-playing and upcoming movies from TMDB; a daily job fills the next 7 days for every hall — sessions from 10:00 to 22:00 in 15-minute steps with 20 minutes of cleaning between them, priced by format (2D, 3D, IMAX). Cinema days are computed in Europe/Kyiv, with tests for winter and summer time.
+- **The cinema runs itself.** A nightly job keeps the 5 most popular now-playing and 4 upcoming movies from TMDB and archives the rest, cancelling their empty sessions; a daily job fills the next 7 days for every hall — sessions from 10:00 to 22:00 in 15-minute steps with 20 minutes of cleaning between them, priced by format (2D, 3D, IMAX). Cinema days are computed in Europe/Kyiv, with tests for winter and summer time.
 - **An admin API with guard rails.** A new showtime that overlaps another answers 409 with the next free slot; a day can be copied to another; price changes apply only to seats still on sale; cancelling a showtime refunds its paid orders; a hall's layout is locked while it has upcoming showtimes; a movie can't be archived while tickets are sold. Plus a sales dashboard, CSV export of orders and a door check-in that tells valid, used, wrong-showtime, unpaid and unknown tickets apart.
 
 ## Stack
@@ -52,7 +52,7 @@ src/
 │   ├── auth/            # register, login, refresh, logout, forgot/reset/change password
 │   ├── users/           # profile
 │   ├── movies/          # public catalog, TMDB client
-│   ├── catalog/         # weekly TMDB sync, daily schedule filling (BullMQ schedulers)
+│   ├── catalog/         # nightly TMDB sync and schedule filling (BullMQ schedulers)
 │   ├── screenings/      # seat maps and statuses
 │   ├── orders/          # holds, payment, FakePay webhook, expiry processor, ticket emails, QR PNGs
 │   ├── payments/        # FakePay client and webhook signature
