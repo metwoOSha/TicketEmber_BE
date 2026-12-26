@@ -46,7 +46,8 @@ export class CatalogService implements OnApplicationBootstrap {
         );
 
         const synced = await this.prismaService.movie.count({ where: { tmdbId: { not: null }, status: MovieStatus.NOW } });
-        await this.catalogQueue.add(synced === 0 ? 'sync-movies' : 'fill-schedule', {}, opts);
+        const needsSync = synced === 0 || synced > NOW_SHOWING + COMING_SOON;
+        await this.catalogQueue.add(needsSync ? 'sync-movies' : 'fill-schedule', {}, opts);
     }
 
     async syncMovies() {
@@ -54,15 +55,18 @@ export class CatalogService implements OnApplicationBootstrap {
 
         await this.refreshSaved();
 
-        for (const movie of mostPopular(nowPlaying, NOW_SHOWING)) {
+        const showing = mostPopular(nowPlaying, NOW_SHOWING);
+        const comingSoon = mostPopular(upcoming, COMING_SOON);
+
+        for (const movie of showing) {
             await this.add(movie.id, MovieStatus.NOW, null);
         }
 
-        for (const movie of mostPopular(upcoming, COMING_SOON)) {
+        for (const movie of comingSoon) {
             await this.add(movie.id, MovieStatus.SOON, movie.release_date ? new Date(movie.release_date) : null);
         }
 
-        await this.archiveGone(nowPlaying.map((movie) => movie.id));
+        await this.archiveGone([...showing, ...comingSoon].map((movie) => movie.id));
     }
 
     async fillSchedule() {
@@ -117,26 +121,43 @@ export class CatalogService implements OnApplicationBootstrap {
 
     private async add(tmdbId: number, status: MovieStatus, opensAt: Date | null) {
         try {
-            await this.moviesService.importFromTmdb(tmdbId, status, opensAt);
+            const movie = await this.moviesService.importFromTmdb(tmdbId, status, opensAt);
+
+            if (movie.status === MovieStatus.ARCHIVED) {
+                await this.prismaService.movie.update({ where: { id: movie.id }, data: { status, opensAt } });
+            }
         } catch (error) {
             this.logger.warn(`Could not import TMDB movie ${tmdbId}: ${String(error)}`);
         }
     }
 
-    private async archiveGone(nowPlayingIds: number[]) {
-        await this.prismaService.movie.updateMany({
+    private async archiveGone(keptIds: number[]) {
+        const now = new Date();
+        const gone = await this.prismaService.movie.findMany({
             where: {
-                status: MovieStatus.NOW,
-                tmdbId: { notIn: nowPlayingIds },
+                status: { in: [MovieStatus.NOW, MovieStatus.SOON] },
+                tmdbId: { notIn: keptIds },
                 screenings: {
                     none: {
                         status: ScreeningStatus.ACTIVE,
-                        startsAt: { gt: new Date() },
+                        startsAt: { gt: now },
                         seats: { some: { status: ScreeningSeatStatus.SOLD } },
                     },
                 },
             },
-            data: { status: MovieStatus.ARCHIVED },
+            select: { id: true },
+        });
+        const ids = gone.map((movie) => movie.id);
+
+        await this.prismaService.movie.updateMany({ where: { id: { in: ids } }, data: { status: MovieStatus.ARCHIVED } });
+        await this.prismaService.screening.updateMany({
+            where: {
+                movieId: { in: ids },
+                status: ScreeningStatus.ACTIVE,
+                startsAt: { gt: now },
+                seats: { none: { status: { not: ScreeningSeatStatus.FREE } } },
+            },
+            data: { status: ScreeningStatus.CANCELLED },
         });
     }
 
