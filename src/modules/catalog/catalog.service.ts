@@ -123,7 +123,9 @@ export class CatalogService implements OnApplicationBootstrap {
         try {
             const movie = await this.moviesService.importFromTmdb(tmdbId, status, opensAt);
 
-            if (movie.status === MovieStatus.ARCHIVED) {
+            const goesOnSale = movie.status === MovieStatus.SOON && status === MovieStatus.NOW;
+
+            if (movie.status === MovieStatus.ARCHIVED || goesOnSale) {
                 await this.prismaService.movie.update({ where: { id: movie.id }, data: { status, opensAt } });
             }
         } catch (error) {
