@@ -10,8 +10,8 @@ import { addDays, CINEMA_TIME_ZONE, cinemaDate, cinemaDayRange } from '../../com
 import { createScreeningSeats } from '../screenings/screening-seats.js';
 import { FORMAT_PRICES, scheduleDay, type PlannedShowtime } from './schedule-day.js';
 
-const NOW_SHOWING = 8;
-const COMING_SOON = 6;
+const NOW_SHOWING = 5;
+const COMING_SOON = 4;
 const SCHEDULE_DAYS = 7;
 
 const mostPopular = (movies: TmdbSearchMovie[], count: number) => [...movies].sort((a, b) => b.popularity - a.popularity).slice(0, count);
