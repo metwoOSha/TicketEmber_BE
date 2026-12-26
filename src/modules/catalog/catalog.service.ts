@@ -46,7 +46,8 @@ export class CatalogService implements OnApplicationBootstrap {
         );
 
         const synced = await this.prismaService.movie.count({ where: { tmdbId: { not: null }, status: MovieStatus.NOW } });
-        await this.catalogQueue.add(synced === 0 ? 'sync-movies' : 'fill-schedule', {}, opts);
+        const needsSync = synced === 0 || synced > NOW_SHOWING + COMING_SOON;
+        await this.catalogQueue.add(needsSync ? 'sync-movies' : 'fill-schedule', {}, opts);
     }
 
     async syncMovies() {
