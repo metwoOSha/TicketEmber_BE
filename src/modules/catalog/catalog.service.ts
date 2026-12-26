@@ -120,7 +120,11 @@ export class CatalogService implements OnApplicationBootstrap {
 
     private async add(tmdbId: number, status: MovieStatus, opensAt: Date | null) {
         try {
-            await this.moviesService.importFromTmdb(tmdbId, status, opensAt);
+            const movie = await this.moviesService.importFromTmdb(tmdbId, status, opensAt);
+
+            if (movie.status === MovieStatus.ARCHIVED) {
+                await this.prismaService.movie.update({ where: { id: movie.id }, data: { status, opensAt } });
+            }
         } catch (error) {
             this.logger.warn(`Could not import TMDB movie ${tmdbId}: ${String(error)}`);
         }
