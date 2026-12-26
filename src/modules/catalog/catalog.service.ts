@@ -165,7 +165,7 @@ export class CatalogService implements OnApplicationBootstrap {
 
     private async openReleased() {
         await this.prismaService.movie.updateMany({
-            where: { status: MovieStatus.SOON, opensAt: { lte: new Date() } },
+            where: { status: MovieStatus.SOON, tmdbId: null, opensAt: { lte: new Date() } },
             data: { status: MovieStatus.NOW },
         });
     }
